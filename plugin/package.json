@@ -13,7 +13,8 @@
     "client/",
     "server/",
     "shared/",
-    "LICENSE"
+    "LICENSE",
+    "NOTICE"
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -37,5 +38,5 @@
     "@wecom/aibot-node-sdk": "^1.0.7",
     "qrcode": "^1.5.4"
   },
-  "license": "MIT"
+  "license": "Apache-2.0"
 }
