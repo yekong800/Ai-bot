@@ -1,0 +1,8 @@
+{
+  "id": "ai-bot",
+  "name": "ai-bot",
+  "media": [],
+  "requirements": {
+    "paseo": ">=0.15.0-0"
+  }
+}
