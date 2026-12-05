@@ -20,3 +20,7 @@ paseo plugin logs ai-bot
 - 服务端代码会被 daemon 打包。飞书 / 企业微信 SDK、qrcode 不能被打进包里，统一经 `server/modules.ts` 在运行时从插件自己的 `node_modules` 加载。
 - RPC 名称只能用小写字母、数字、`.`、`_`、`-`。
 - 数据在 `~/.paseo/plugin-data/ai-bot-v2/`（`secrets.json` 为 0600）。`~/.paseo/plugin-data/ai-bot/` 是之前同名旧插件的数据，不要读写。
+
+## 许可证
+
+MIT，见 [LICENSE](LICENSE)。

@@ -12,7 +12,8 @@
     "index.server.tsx",
     "client/",
     "server/",
-    "shared/"
+    "shared/",
+    "LICENSE"
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -35,5 +36,6 @@
     "@larksuiteoapi/node-sdk": "^1.77.0",
     "@wecom/aibot-node-sdk": "^1.0.7",
     "qrcode": "^1.5.4"
-  }
+  },
+  "license": "MIT"
 }
