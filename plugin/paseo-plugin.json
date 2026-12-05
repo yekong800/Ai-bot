@@ -1,8 +1,17 @@
 {
   "id": "ai-bot",
   "name": "ai-bot",
+  "description": "把飞书、企业微信机器人接到 Paseo Agent：私聊或群里 @ 机器人，消息交给 Agent 处理并自动回复；机器人用途和能力由你配置，飞书可扫码创建。还可授权飞书本人账号，在会话里让 Agent 代你发私信。",
   "media": [],
   "requirements": {
     "paseo": ">=0.15.0-0"
-  }
+  },
+  "build": [
+    [
+      "npm",
+      "ci",
+      "--no-audit",
+      "--no-fund"
+    ]
+  ]
 }

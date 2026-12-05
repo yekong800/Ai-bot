@@ -1,0 +1,21 @@
+{
+  "name": "ai-bot",
+  "version": "0.1.0",
+  "description": "Paseo 插件 ai-bot：把飞书、企业微信机器人接到 Paseo Agent，私聊或群里 @ 机器人即可交给 Agent 处理；机器人用途和能力由你配置，飞书扫码即可创建；还能授权飞书本人账号，让 Agent 代你发私信。加载后对 AI 说「安装 ai-bot 插件」即可安装、更新、卸载。",
+  "author": {
+    "name": "yekong800",
+    "url": "https://github.com/yekong800"
+  },
+  "homepage": "https://github.com/yekong800/Ai-bot",
+  "repository": "https://github.com/yekong800/Ai-bot",
+  "license": "Apache-2.0",
+  "keywords": [
+    "paseo",
+    "kinyo-buddy",
+    "ai-bot",
+    "飞书机器人",
+    "企业微信机器人",
+    "飞书私信",
+    "插件安装"
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "name": "ai-bot",
+  "version": "0.1.0",
+  "description": "Paseo 插件 ai-bot：把飞书、企业微信机器人接到 Paseo Agent，私聊或群里 @ 机器人即可交给 Agent 处理；机器人用途和能力由你配置，飞书扫码即可创建；还能授权飞书本人账号，让 Agent 代你发私信。加载后对 AI 说「安装 ai-bot 插件」即可安装、更新、卸载。",
+  "author": {
+    "name": "yekong800",
+    "url": "https://github.com/yekong800"
+  },
+  "homepage": "https://github.com/yekong800/Ai-bot",
+  "repository": "https://github.com/yekong800/Ai-bot",
+  "license": "Apache-2.0",
+  "keywords": [
+    "paseo",
+    "kinyo-buddy",
+    "ai-bot",
+    "飞书机器人",
+    "企业微信机器人",
+    "飞书私信",
+    "插件安装"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "ai-bot",
+    "shortDescription": "飞书 / 企业微信机器人接到 Paseo Agent",
+    "longDescription": "ai-bot 是一个 Paseo / Kinyo Buddy 插件，把飞书应用机器人和企业微信智能机器人接到 Paseo Agent。功能：私聊或在群里 @ 机器人，消息交给 Agent 处理，回复自动回到原聊天；添加机器人时先选用途（通用助手、研发助手、文档答疑、会议日程、问题跟踪或空白），再配介绍、角色说明和能力；飞书可扫码直接创建机器人应用；每个机器人可交给专用 Agent，或每个群、每个私聊单独新建 Agent；可限制为仅本人、指定人员、指定群或所有人使用；授权飞书本人账号后，在会话里说「把文件发给某某」，Agent 起草、你确认后以本人身份发出。都走长连接，不需要公网地址；凭据只保存在 daemon 所在电脑。加载本插件包后，对 AI 说「安装 ai-bot 插件」「更新 ai-bot」「卸载 ai-bot」即可，操作前会说明影响并确认。",
+    "developerName": "yekong800",
+    "category": "Productivity",
+    "capabilities": [
+      "Read",
+      "Write"
+    ],
+    "defaultPrompt": [
+      "安装 ai-bot 插件",
+      "ai-bot 装好了吗？",
+      "更新 ai-bot 插件"
+    ],
+    "websiteURL": "https://github.com/yekong800/Ai-bot"
+  }
+}
