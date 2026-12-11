@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { dmAuthBegin, dmAuthPoll, dmRemoveAccount, dmSetAgent, dmState, dmUpdateSettings, type DmAccountView } from "../shared/dm";
+import { describeScope, splitScopes } from "../shared/scopes";
 import { Btn, Field, Notice, QrCode, Section, Segmented, clock, timeAgo, useStyles } from "./ui";
 
 type Tab = "accounts" | "scope" | "sent";
@@ -18,9 +19,9 @@ export function DmModule() {
   const [tab, setTab] = useState<Tab>("accounts");
   const q = useDmState();
   return (
-    <ScrollView contentContainerStyle={{ padding: s.compact ? 12 : 20, gap: 12 }}>
-      <View style={s.row}>
-        <Text style={[s.h2, { flex: 1 }]}>私信</Text>
+    <ScrollView contentContainerStyle={[s.page, { padding: s.compact ? 12 : 20, gap: 12 }]}>
+      <View style={[s.row, { flexWrap: "wrap" }]}>
+        <Text style={[s.h2, { marginRight: 8 }]}>私信</Text>
         <Segmented<Tab>
           value={tab}
           onChange={setTab}
@@ -55,47 +56,130 @@ function HowTo() {
 function Accounts({ data }: { data: State }) {
   const s = useStyles();
   const [adding, setAdding] = useState(false);
+  const [open, setOpen] = useState<string | null>(data.accounts.length === 1 ? data.accounts[0]!.id : null);
   const qc = useQueryClient();
   const remove = useRpc(dmRemoveAccount);
   const doRemove = useMutation({ mutationFn: (id: string) => remove({ id }), onSettled: () => qc.invalidateQueries({ queryKey: ["ai-bot", "dm"] }) });
+  const n = data.accounts.length;
   return (
     <>
-      <Text style={s.body}>私信以你本人的飞书身份发出，对方看到的就是你。一台电脑可以授权多个人的账号，每个会话只用其中一个。同一个飞书账号的私信和 Bot 自动关联。</Text>
-      {data.accounts.map((a) => (
-        <AccountCard key={a.id} account={a} onRemove={() => doRemove.mutate(a.id)} />
-      ))}
-      {data.accounts.length === 0 && !adding ? <Notice tone="info">还没有私信账号。扫码授权你的飞书账号后就能在会话里发私信。</Notice> : null}
-      {adding ? <AuthPanel bots={data.feishuBots} onDone={() => setAdding(false)} /> : <Btn label="扫码授权飞书账号" kind="primary" icon="QrCode" onPress={() => setAdding(true)} />}
+      <View style={[s.row, { flexWrap: "wrap" }]}>
+        <Text style={s.h2}>私信账号</Text>
+        {n ? <Text style={s.muted}>{n} 个</Text> : null}
+        {!adding ? <Btn label="扫码授权" kind="primary" icon="QrCode" small onPress={() => setAdding(true)} /> : null}
+      </View>
+      <Text style={s.muted}>私信以你本人的飞书身份发出，对方看到的就是你。一台电脑可以授权多个人的账号，每个会话只用其中一个；同一个飞书账号的私信和 Bot 自动关联。</Text>
+      {adding ? <AuthPanel bots={data.feishuBots} onDone={() => setAdding(false)} /> : null}
+      {n === 0 && !adding ? <Notice tone="info">还没有私信账号。点「扫码授权」用飞书扫码，授权后就能在会话里发私信。</Notice> : null}
+      {n ? (
+        <View style={[s.card, { padding: 0, gap: 0 }]}>
+          {!s.compact ? (
+            <View style={[s.row, { paddingHorizontal: 14, paddingVertical: 8 }]}>
+              <Text style={[s.muted, { flex: 2 }]}>账号</Text>
+              <Text style={[s.muted, { width: 90 }]}>状态</Text>
+              <Text style={[s.muted, { flex: 2 }]}>关联的 Bot</Text>
+              <Text style={[s.muted, { width: 110 }]}>授权到期</Text>
+              <Text style={[s.muted, { width: 16 }]} />
+            </View>
+          ) : null}
+          {data.accounts.map((a) => (
+            <AccountRow key={a.id} account={a} open={open === a.id} onToggle={() => setOpen(open === a.id ? null : a.id)} onRemove={() => doRemove.mutate(a.id)} />
+          ))}
+        </View>
+      ) : null}
       <HowTo />
     </>
   );
 }
 
-function AccountCard({ account, onRemove }: { account: DmAccountView; onRemove: () => void }) {
+function AccountRow({ account, open, onToggle, onRemove }: { account: DmAccountView; open: boolean; onToggle: () => void; onRemove: () => void }) {
   const s = useStyles();
   const [confirm, setConfirm] = useState(false);
   const expired = account.status === "expired";
+  const status = <Text style={{ color: expired ? s.c.statusDanger : s.c.statusSuccess, fontSize: 12 }}>{expired ? "授权已过期" : "可用"}</Text>;
+  const linked = account.linkedBots.length ? account.linkedBots.join("、") : "—";
   return (
-    <Section title={`${account.name}（飞书本人）`} right={<Text style={{ color: expired ? s.c.statusDanger : s.c.statusSuccess, fontSize: 12 }}>{expired ? "授权已过期" : "可用"}</Text>}>
-      <Text style={s.muted}>
-        归属：{account.owner} · 授权所用应用：{account.botName} · 授权到期：{clock(account.refreshExpiresAt)}
-      </Text>
-      <Text style={s.muted}>
-        关联的 Bot：{account.linkedBots.length ? account.linkedBots.join("、") : "无（同一个飞书账号认领的飞书 Bot 会自动关联）"}
-      </Text>
-      <Text style={s.muted}>权限：{account.scope || "—"}</Text>
-      {expired ? <Text style={{ color: s.c.statusDanger, fontSize: 12 }}>请重新扫码授权（会更新这个账号）。</Text> : null}
-      <View style={s.row}>
-        {confirm ? (
-          <>
-            <Btn label="确认撤销" kind="danger" small onPress={onRemove} />
-            <Btn label="取消" small onPress={() => setConfirm(false)} />
-          </>
+    <View style={{ borderTopWidth: 1, borderColor: s.c.border }}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={onToggle} style={[s.row, { paddingHorizontal: 14, paddingVertical: 10 }]}>
+        {s.compact ? (
+          <View style={{ flex: 1, gap: 2 }}>
+            <View style={s.row}>
+              <Text style={s.h2}>{account.name}</Text>
+              {status}
+            </View>
+            <Text style={s.muted}>
+              Bot：{linked} · 到期 {clock(account.refreshExpiresAt)}
+            </Text>
+          </View>
         ) : (
-          <Btn label="撤销授权" kind="danger" small onPress={() => setConfirm(true)} />
+          <>
+            <Text style={[s.body, { flex: 2, fontWeight: "600" }]}>{account.name}（飞书本人）</Text>
+            <View style={{ width: 90 }}>{status}</View>
+            <Text style={[s.body, { flex: 2 }]} numberOfLines={1}>
+              {linked}
+            </Text>
+            <Text style={[s.body, { width: 110 }]}>{clock(account.refreshExpiresAt)}</Text>
+          </>
         )}
-      </View>
-    </Section>
+        <Text style={{ color: s.c.foregroundMuted, width: 16, textAlign: "center" }}>{open ? "▾" : "▸"}</Text>
+      </Pressable>
+      {open ? (
+        <View style={{ paddingHorizontal: 14, paddingBottom: 12, gap: 8 }}>
+          <Text style={s.muted}>
+            归属：{account.owner} · 授权所用应用：{account.botName}
+            {account.linkedBots.length ? "" : " · 同一个飞书账号认领的飞书 Bot 会自动关联"}
+          </Text>
+          <ScopeList scope={account.scope} />
+          {expired ? <Text style={{ color: s.c.statusDanger, fontSize: 12 }}>请重新扫码授权（会更新这个账号）。</Text> : null}
+          <View style={s.row}>
+            {confirm ? (
+              <>
+                <Btn label="确认撤销" kind="danger" small onPress={onRemove} />
+                <Btn label="取消" small onPress={() => setConfirm(false)} />
+              </>
+            ) : (
+              <Btn label="撤销授权" kind="danger" small onPress={() => setConfirm(true)} />
+            )}
+          </View>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** Granted permissions as rows: permission name on the left, Chinese description on the right. */
+function ScopeList({ scope }: { scope: string }) {
+  const s = useStyles();
+  const [showOther, setShowOther] = useState(false);
+  const { used, missing, other } = splitScopes(scope);
+  const row = (name: string, note?: string) => (
+    <View key={name} style={{ flexDirection: "row", gap: 12, paddingVertical: 5, borderTopWidth: 1, borderColor: s.c.border }}>
+      <Text style={{ color: s.c.foreground, fontSize: 12, fontFamily: "Menlo", width: s.compact ? 150 : 250 }} selectable>
+        {name}
+      </Text>
+      <Text style={{ color: note ? s.c.foregroundMuted : s.c.foreground, fontSize: 12, flex: 1 }}>
+        {describeScope(name)}
+        {note ? `（${note}）` : ""}
+      </Text>
+    </View>
+  );
+  if (!scope.trim()) return <Text style={s.muted}>权限：—</Text>;
+  return (
+    <View style={{ gap: 2 }}>
+      <Text style={s.label}>私信用到的权限</Text>
+      {used.map((n) => row(n))}
+      {missing.map((n) => row(n, "授权结果里没有列出，以实际发送为准"))}
+      {other.length ? (
+        <>
+          <Pressable accessibilityRole="button" onPress={() => setShowOther(!showOther)} style={{ paddingVertical: 6 }}>
+            <Text style={{ color: s.c.accent, fontSize: 12 }}>
+              {showOther ? "收起" : "展开"}其他 {other.length} 项权限（这个飞书应用开通的其他用户权限，私信用不到）
+            </Text>
+          </Pressable>
+          {showOther ? other.map((n) => row(n)) : null}
+        </>
+      ) : null}
+    </View>
   );
 }
 

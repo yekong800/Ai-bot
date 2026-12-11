@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { PaseoApi } from "@getpaseo/client";
 import { CAPABILITIES, type Bot, type BotStatus, type ChatMapping, type ConnState, type LogEntry } from "../shared/model";
-import { FeishuConnection } from "./channels/feishu";
+import { FeishuConnection, checkFeishuApp, permissionUrl } from "./channels/feishu";
 import type { ChannelConnection, ChannelHooks, InboundMessage, ReplyHandle } from "./channels/types";
 import { describeError } from "./channels/types";
 import { WeComConnection } from "./channels/wecom";
@@ -11,12 +11,15 @@ import { helpText, promptFor, readyCapabilities, systemPrompt } from "./prompt";
 import type { Store } from "./store";
 
 const TURN_TIMEOUT_MS = 10 * 60_000;
+const HEALTH_EVERY_MS = 30 * 60_000;
 
 export interface RuntimeDeps {
   store: Store;
   paseo: () => PaseoApi | null;
   /** Test seam: builds the platform connection. Defaults to the real Feishu / WeCom clients. */
   connect?: (bot: Bot, secrets: Record<string, string>, hooks: ChannelHooks) => ChannelConnection;
+  /** Test seam: checks the platform app's permissions and version. */
+  checkApp?: typeof checkFeishuApp;
 }
 
 /** One bot: its platform connection and the path from an incoming message to an agent reply. */
@@ -26,7 +29,8 @@ export class BotRuntime {
   private limiter = new RateLimiter();
   /** Serializes turns per agent so two chats never interleave on one session. */
   private queues = new Map<string, Promise<unknown>>();
-  status: BotStatus = { state: "off", since: null, retries: 0, lastError: null, platformName: null };
+  status: BotStatus = { state: "off", since: null, retries: 0, lastError: null, platformName: null, health: null };
+  private healthTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(
     public bot: Bot,
@@ -75,9 +79,37 @@ export class BotRuntime {
     } catch (error) {
       this.setState("failed", describeError(error));
     }
+    if (this.bot.channel === "feishu") {
+      const creds = { appId: secrets.appId ?? "", appSecret: secrets.appSecret ?? "", domain: this.bot.domain };
+      void this.checkHealth(creds);
+      this.healthTimer = setInterval(() => void this.checkHealth(creds), HEALTH_EVERY_MS);
+    }
+  }
+
+  /** Checks the app's permissions and published version; a connected bot can still be unable to receive. */
+  async checkHealth(creds: { appId: string; appSecret: string; domain?: "feishu" | "lark" }): Promise<void> {
+    const at = new Date().toISOString();
+    try {
+      const h = await (this.deps.checkApp ?? checkFeishuApp)(creds);
+      const prev = this.bot.appVersion;
+      const changed = prev && h.version && prev !== h.version ? { from: prev, to: h.version, at } : (this.status.health?.versionChanged ?? null);
+      if (h.version && h.version !== prev) {
+        if (prev) console.log(`[ai-bot] ${this.bot.name}: app version changed ${prev} → ${h.version}`);
+        this.bot = await this.deps.store.updateBot(this.bot.id, (b) => ({ ...b, appVersion: h.version! })).catch(() => this.bot);
+      }
+      if (h.missing.length) console.log(`[ai-bot] ${this.bot.name}: missing permissions: ${h.missing.join("、")}`);
+      this.status = {
+        ...this.status,
+        health: { checkedAt: at, ok: h.missing.length === 0, missing: h.missing, fixUrl: h.missing.length ? permissionUrl(creds, h.missingScopes) : null, version: h.version, versionChanged: changed, error: null },
+      };
+    } catch (error) {
+      this.status = { ...this.status, health: { checkedAt: at, ok: true, missing: [], fixUrl: null, version: this.bot.appVersion ?? null, versionChanged: null, error: describeError(error) } };
+    }
   }
 
   async stop(): Promise<void> {
+    if (this.healthTimer) clearInterval(this.healthTimer);
+    this.healthTimer = null;
     const conn = this.conn;
     this.conn = null;
     await conn?.stop();
@@ -91,9 +123,10 @@ export class BotRuntime {
   }
 
   private async onMessage(message: InboundMessage): Promise<void> {
-    if (!this.dedupe.firstTime(message.id)) return;
-    if (message.chatType === "group" && this.bot.access.requireMention && !message.mentioned) return;
-    if (!message.text) return;
+    const skip = (why: string) => console.log(`[ai-bot] ${this.bot.name}: skipped message (${why})`);
+    if (!this.dedupe.firstTime(message.id)) return skip("duplicate");
+    if (message.chatType === "group" && this.bot.access.requireMention && !message.mentioned) return skip("group message without @");
+    if (!message.text) return skip("no text");
 
     const started = Date.now();
     const entry: LogEntry = {

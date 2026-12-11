@@ -89,12 +89,19 @@ describe("BotRuntime", () => {
     await rm(dir, { recursive: true, force: true });
   });
 
+  let health = { missing: [] as string[], missingScopes: [] as string[], version: "1.0.6", versionCount: 3 };
+
   async function setup(b: Bot) {
     await store.saveBots([b]);
     await store.saveSecrets(b.id, { appId: "cli_x", appSecret: "s" });
     const p = fakePaseo();
     let conn!: FakeConn;
-    const rt = new BotRuntime(b, { store, paseo: () => p.paseo as never, connect: (_b, _s, hooks) => (conn = new FakeConn(hooks)) });
+    const rt = new BotRuntime(b, {
+      store,
+      paseo: () => p.paseo as never,
+      connect: (_b, _s, hooks) => (conn = new FakeConn(hooks)),
+      checkApp: async () => health,
+    });
     await rt.start();
     return { rt, conn, ...p };
   }
@@ -147,5 +154,23 @@ describe("BotRuntime", () => {
     await settle();
     expect(created).toHaveLength(0);
     expect(conn.replies.at(-1)!.text).toContain("还在开发中");
+  });
+
+  it("health check flags missing permissions and a republished app version", async () => {
+    health = { missing: [], missingScopes: [], version: "1.0.6", versionCount: 3 };
+    const { rt } = await setup(bot({ ownerPlatformId: "ou_me" }));
+    await settle();
+    expect(rt.status.health?.ok).toBe(true);
+    expect((await store.bots())[0]!.appVersion).toBe("1.0.6");
+
+    health = { missing: ["接收单聊消息", "以应用身份发消息"], missingScopes: ["im:message.p2p_msg:readonly", "im:message:send_as_bot"], version: "1.0.8", versionCount: 5 };
+    await rt.checkHealth({ appId: "cli_x", appSecret: "s" });
+    expect(rt.status.state).toBe("connected");
+    expect(rt.status.health?.ok).toBe(false);
+    expect(rt.status.health?.missing).toEqual(["接收单聊消息", "以应用身份发消息"]);
+    expect(rt.status.health?.fixUrl).toContain("cli_x/auth?q=im%3Amessage.p2p_msg%3Areadonly%2Cim%3Amessage%3Asend_as_bot");
+    expect(rt.status.health?.versionChanged).toMatchObject({ from: "1.0.6", to: "1.0.8" });
+    expect((await store.bots())[0]!.appVersion).toBe("1.0.8");
+    await rt.stop();
   });
 });

@@ -1,10 +1,12 @@
 import type { PluginTheme } from "@getpaseo/plugin";
-import { Icon } from "@getpaseo/plugin/client/ui";
-import { createContext, useContext, useMemo, type ReactNode } from "react";
-import { ActivityIndicator, Pressable, Text, TextInput, View, type TextStyle, type ViewStyle } from "react-native";
+import { copyText, Icon } from "@getpaseo/plugin/client/ui";
+import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { ActivityIndicator, Linking, Pressable, Text, TextInput, View, type TextStyle, type ViewStyle } from "react-native";
 import type { ConnState } from "../shared/model";
 import { CONN_LABEL } from "../shared/model";
-import type { QrMatrix } from "../shared/rpc";
+import type { QrMatrix, ReuseSchema } from "../shared/rpc";
+import { describeScope } from "../shared/scopes";
+import type { z } from "zod";
 
 export interface Ui {
   theme: PluginTheme;
@@ -19,6 +21,8 @@ export function useUi() {
   return ui;
 }
 
+export const PAGE_MAX = 760;
+
 export function useStyles() {
   const { theme, compact } = useUi();
   const c = theme.colors;
@@ -27,6 +31,8 @@ export function useStyles() {
       c,
       compact,
       screen: { flex: 1, backgroundColor: c.surface0 } as ViewStyle,
+      /** Keeps a column of content and its buttons close together on wide windows. */
+      page: { width: "100%", maxWidth: PAGE_MAX } as ViewStyle,
       title: { color: c.foreground, fontSize: compact ? 17 : 19, fontWeight: "600" } as TextStyle,
       h2: { color: c.foreground, fontSize: 14, fontWeight: "600" } as TextStyle,
       body: { color: c.foreground, fontSize: 13, lineHeight: 19 } as TextStyle,
@@ -176,8 +182,8 @@ export function Section({ title, children, right }: { title: string; children: R
   const s = useStyles();
   return (
     <View style={s.card}>
-      <View style={s.row}>
-        <Text style={[s.h2, { flex: 1 }]}>{title}</Text>
+      <View style={[s.row, { flexWrap: "wrap" }]}>
+        <Text style={s.h2}>{title}</Text>
         {right}
       </View>
       {children}
@@ -210,6 +216,77 @@ export function QrCode({ qr, size = 200, dimmed }: { qr: QrMatrix; size?: number
   return (
     <View style={{ padding: cell * quiet, backgroundColor: "#fff", borderRadius: 8, alignSelf: "center", opacity: dimmed ? 0.2 : 1 }} accessibilityLabel="飞书扫码二维码">
       {rows}
+    </View>
+  );
+}
+
+/** Missing platform permissions with a one-tap link to grant them. */
+export function PermissionFix({ missing, fixUrl, onRecheck, rechecking }: { missing: string[]; fixUrl: string | null; onRecheck?: () => void; rechecking?: boolean }) {
+  const s = useStyles();
+  return (
+    <View style={{ borderWidth: 1, borderColor: s.c.statusDanger, borderRadius: 8, padding: 10, gap: 6, backgroundColor: s.c.surface1 }}>
+      <Text style={{ color: s.c.statusDanger, fontSize: 12, lineHeight: 18 }}>
+        {`缺少权限：${missing.join("、")}。连接显示正常，但飞书不会把消息推给这个机器人，它发的消息也会被拒绝。`}
+      </Text>
+      <Text style={s.muted}>到飞书开放平台在「应用身份」下开通这些权限，然后创建新版本并发布（企业应用可能需要管理员审批）。</Text>
+      <View style={s.row}>
+        {fixUrl ? <Btn label="去开通权限" kind="primary" small onPress={() => void Linking.openURL(fixUrl)} /> : null}
+        {onRecheck ? <Btn label="重新检查" small busy={rechecking} onPress={onRecheck} /> : null}
+      </View>
+    </View>
+  );
+}
+
+type Reuse = z.infer<typeof ReuseSchema>;
+
+/**
+ * Scanning with "选已有机器人" makes Feishu re-apply the personal-agent template and publish a new
+ * version, which drops scopes the app had before. Shows what was dropped and a one-paste restore.
+ */
+export function ReuseRestore({ reuse }: { reuse: Reuse }) {
+  const s = useStyles();
+  const [copied, setCopied] = useState<"ok" | "fail" | null>(null);
+  const lost = [...reuse.dropped.tenant.map((x) => ({ x, t: "应用" })), ...reuse.dropped.user.map((x) => ({ x, t: "用户" }))];
+  if (!reuse.republished) return null;
+  return (
+    <View style={{ borderWidth: 1, borderColor: lost.length ? s.c.statusWarning : s.c.border, borderRadius: 8, padding: 10, gap: 6, backgroundColor: s.c.surface1 }}>
+      <Text style={s.body}>{`接入的是已有应用：飞书把它重新发布为 ${reuse.newVersion ?? "新版本"}${reuse.previousVersion ? `（之前是 ${reuse.previousVersion}）` : ""}。`}</Text>
+      {lost.length ? (
+        <>
+          <Text style={{ color: s.c.statusWarning, fontSize: 12, lineHeight: 18 }}>{`这次发布去掉了 ${lost.length} 项原有权限：`}</Text>
+          <View style={{ gap: 2 }}>
+            {lost.map(({ x, t }) => (
+              <View key={t + x} style={s.row}>
+                <Text style={{ color: s.c.foreground, fontSize: 12, fontFamily: "Menlo", width: s.compact ? 150 : 250 }} selectable>{x}</Text>
+                <Text style={[s.muted, { flex: 1 }]}>{`${describeScope(x)}（${t}身份）`}</Text>
+              </View>
+            ))}
+          </View>
+          <Text style={s.muted}>恢复：复制权限清单 → 打开权限管理 →「批量导入/导出权限」→ 粘贴导入 → 创建版本并发布。清单是新旧版本的合集，不会删掉新版本需要的权限。</Text>
+          <View style={s.row}>
+            {reuse.restoreJson ? (
+              <Btn
+                label={copied === "ok" ? "已复制" : "复制权限清单"}
+                kind="primary"
+                small
+                onPress={() => copyText(reuse.restoreJson!).then(() => setCopied("ok"), () => setCopied("fail"))}
+              />
+            ) : null}
+            <Btn label="打开权限管理" small onPress={() => void Linking.openURL(reuse.permissionPage)} />
+          </View>
+          {copied === "fail" ? <Text style={[s.muted, { fontFamily: "Menlo" }]} selectable>{reuse.restoreJson}</Text> : null}
+        </>
+      ) : (
+        <Text style={s.muted}>对比上一个版本，权限没有减少。</Text>
+      )}
+      {reuse.dropped.events.length ? (
+        <View style={{ gap: 4 }}>
+          <Text style={{ color: s.c.statusWarning, fontSize: 12 }}>{`事件订阅也被去掉了：${reuse.dropped.events.join("、")}。到「事件与回调」重新添加（订阅方式选长连接）。`}</Text>
+          <View style={s.row}>
+            <Btn label="打开事件与回调" small onPress={() => void Linking.openURL(reuse.eventPage)} />
+          </View>
+        </View>
+      ) : null}
     </View>
   );
 }

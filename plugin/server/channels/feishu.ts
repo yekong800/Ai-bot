@@ -1,5 +1,17 @@
 import type * as Lark from "@larksuiteoapi/node-sdk";
+import { readFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { lark } from "../modules";
+
+function debugApps(): string[] {
+  try {
+    const raw = JSON.parse(readFileSync(path.join(os.homedir(), ".paseo", "plugin-data", "ai-bot-v2", "debug.json"), "utf8")) as { feishuDebugApps?: string[] };
+    return raw.feishuDebugApps ?? [];
+  } catch {
+    return [];
+  }
+}
 import type { ChannelConnection, ChannelHooks, InboundMessage, ReplyHandle, TestResult } from "./types";
 import { describeError } from "./types";
 
@@ -133,7 +145,8 @@ export class FeishuConnection implements ChannelConnection {
       appId: this.creds.appId,
       appSecret: this.creds.appSecret,
       domain: domainOf(this.creds),
-      loggerLevel: lark().LoggerLevel.warn,
+      // Troubleshooting: list App IDs in <data dir>/debug.json {"feishuDebugApps": [...]} to log every frame.
+      loggerLevel: debugApps().includes(this.creds.appId) ? lark().LoggerLevel.debug : lark().LoggerLevel.warn,
       autoReconnect: true,
       onReady: () => this.hooks.onState("connected"),
       onReconnecting: () => this.hooks.onState("reconnecting"),
@@ -154,6 +167,8 @@ export class FeishuConnection implements ChannelConnection {
     sender: { sender_id?: { open_id?: string }; sender_type: string };
     message: { message_id: string; chat_id: string; chat_type: string; message_type: string; content: string; mentions?: { key: string; name: string; id: { open_id?: string } }[] };
   }): Promise<void> {
+    // Diagnostic: one line per received event, no message content.
+    console.log(`[ai-bot] feishu ${this.creds.appId.slice(-4)} recv ${data.message.chat_type}/${data.message.message_type} from ${data.sender.sender_type}`);
     if (data.sender.sender_type !== "user") return;
     const m = data.message;
     const mentions = m.mentions ?? [];
@@ -238,4 +253,127 @@ export function splitForCard(text: string, max = 8000): string[] {
   }
   if (rest) parts.push(rest);
   return parts;
+}
+
+/** Tenant (bot) scopes the bot needs; any one scope in a group is enough. */
+const NEEDED: { label: string; request: string; anyOf: string[] }[] = [
+  { label: "接收单聊消息", request: "im:message.p2p_msg:readonly", anyOf: ["im:message.p2p_msg:readonly", "im:message", "im:message:readonly"] },
+  { label: "接收群里 @机器人 的消息", request: "im:message.group_at_msg:readonly", anyOf: ["im:message.group_at_msg:readonly", "im:message", "im:message:readonly"] },
+  { label: "以应用身份发消息", request: "im:message:send_as_bot", anyOf: ["im:message:send_as_bot", "im:message", "im:message:send"] },
+];
+
+export interface FeishuHealth {
+  missing: string[];
+  missingScopes: string[];
+  version: string | null;
+  /** How many versions this app has published; more than one means it existed before. */
+  versionCount: number;
+}
+
+/**
+ * Checks the app as Feishu sees it right now: which bot (tenant) scopes are granted and which version
+ * is published. Re-registering a personal-agent app (scan-to-create on an app already in use) can publish
+ * a new version that silently drops these scopes; the connection still looks fine but no messages arrive.
+ */
+export async function checkFeishuApp(creds: FeishuCredentials): Promise<FeishuHealth> {
+  const client = makeClient(creds);
+  const res = (await client.request({ method: "GET", url: "/open-apis/application/v6/scopes" })) as {
+    code?: number;
+    msg?: string;
+    data?: { scopes?: { scope_name: string; grant_status: number; scope_type?: string }[] };
+  };
+  if (res.code && res.code !== 0) throw new Error(`${res.msg ?? "读取应用权限失败"}（${res.code}）`);
+  const granted = new Set((res.data?.scopes ?? []).filter((s) => s.grant_status === 1 && s.scope_type !== "user").map((s) => s.scope_name));
+  const missingGroups = NEEDED.filter((n) => !n.anyOf.some((s) => granted.has(s)));
+  let version: string | null = null;
+  let versionCount = 0;
+  try {
+    const app = (await client.request({ method: "GET", url: `/open-apis/application/v6/applications/${creds.appId}?lang=zh_cn` })) as { data?: { app?: { online_version_id?: string } } };
+    const online = app.data?.app?.online_version_id;
+    const versions = (await client.request({ method: "GET", url: `/open-apis/application/v6/applications/${creds.appId}/app_versions?lang=zh_cn&page_size=10` })) as {
+      data?: { items?: { version_id: string; version: string }[] };
+    };
+    const items = versions.data?.items ?? [];
+    versionCount = items.length;
+    version = (items.find((v) => v.version_id === online) ?? items[0])?.version ?? null;
+  } catch {
+    // The version is a nice-to-have; permissions are what matter.
+  }
+  return {
+    missing: missingGroups.map((g) => g.label),
+    missingScopes: missingGroups.map((g) => g.request),
+    version,
+    versionCount,
+  };
+}
+
+export function permissionUrl(creds: FeishuCredentials, scopes: string[]): string {
+  const host = creds.domain === "lark" ? "https://open.larksuite.com" : "https://open.feishu.cn";
+  return `${host}/app/${creds.appId}/auth?q=${encodeURIComponent(scopes.join(","))}&op_from=openapi&token_type=tenant`;
+}
+
+interface VersionInfo {
+  version: string;
+  publishTime: number;
+  tenant: string[];
+  user: string[];
+  events: string[];
+}
+
+export interface ReuseReport {
+  /** The app existed before this scan (it has earlier published versions). */
+  reused: boolean;
+  versions: number;
+  previousVersion: string | null;
+  newVersion: string | null;
+  /** Whether the scan itself published a new version (Feishu re-applied the personal-agent template). */
+  republished: boolean;
+  dropped: { tenant: string[]; user: string[]; events: string[] };
+  /** Paste into 开放平台 → 权限管理 → 批量导入 to restore the scopes the previous version had. */
+  restoreJson: string | null;
+  permissionPage: string;
+  eventPage: string;
+}
+
+async function listVersions(creds: FeishuCredentials): Promise<VersionInfo[]> {
+  const client = makeClient(creds);
+  const res = (await client.request({ method: "GET", url: `/open-apis/application/v6/applications/${creds.appId}/app_versions?lang=zh_cn&page_size=10` })) as {
+    data?: { items?: { version: string; publish_time?: string; scopes?: { scope: string; token_types?: string[] }[]; event_infos?: { event_type: string }[] }[] };
+  };
+  return (res.data?.items ?? [])
+    .map((v) => ({
+      version: v.version,
+      publishTime: Number(v.publish_time ?? 0) * 1000,
+      tenant: (v.scopes ?? []).filter((s) => (s.token_types ?? []).includes("tenant")).map((s) => s.scope),
+      user: (v.scopes ?? []).filter((s) => (s.token_types ?? []).includes("user")).map((s) => s.scope),
+      events: (v.event_infos ?? []).map((e) => e.event_type),
+    }))
+    .sort((a, b) => b.publishTime - a.publishTime);
+}
+
+/** Pure comparison, exported for tests. */
+export function compareVersions(list: VersionInfo[], scanStartedAt: number, appId: string, host = "https://open.feishu.cn"): ReuseReport {
+  const [latest, previous] = list;
+  const republished = Boolean(latest && latest.publishTime >= scanStartedAt - 60_000);
+  const before = republished ? previous : latest;
+  const after = latest;
+  const minus = (a: string[] = [], b: string[] = []) => a.filter((x) => !b.includes(x)).sort();
+  const dropped = republished && before && after ? { tenant: minus(before.tenant, after.tenant), user: minus(before.user, after.user), events: minus(before.events, after.events) } : { tenant: [], user: [], events: [] };
+  const lost = dropped.tenant.length + dropped.user.length > 0;
+  return {
+    reused: list.length > 1,
+    versions: list.length,
+    previousVersion: before && before !== after ? before.version : null,
+    newVersion: after?.version ?? null,
+    republished,
+    dropped,
+    // Union of before and after, so importing never removes anything the new version needs.
+    restoreJson: lost && before && after ? JSON.stringify({ scopes: { tenant: [...new Set([...after.tenant, ...before.tenant])].sort(), user: [...new Set([...after.user, ...before.user])].sort() } }, null, 2) : null,
+    permissionPage: `${host}/app/${appId}/auth`,
+    eventPage: `${host}/app/${appId}/event`,
+  };
+}
+
+export async function inspectReuse(creds: FeishuCredentials, scanStartedAt: number): Promise<ReuseReport> {
+  return compareVersions(await listVersions(creds), scanStartedAt, creds.appId, creds.domain === "lark" ? "https://open.larksuite.com" : "https://open.feishu.cn");
 }

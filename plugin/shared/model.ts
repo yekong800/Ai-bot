@@ -147,6 +147,8 @@ export const BotSchema = z.object({
   credHint: z.string(),
   /** Code the owner sends to the bot to claim their platform identity. */
   claimCode: z.string().optional(),
+  /** Last published platform app version seen by the health check. */
+  appVersion: z.string().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -155,12 +157,30 @@ export type Bot = z.infer<typeof BotSchema>;
 export const ConnStateSchema = z.enum(["off", "connecting", "connected", "reconnecting", "failed"]);
 export type ConnState = z.infer<typeof ConnStateSchema>;
 
+/** Result of checking the platform app itself (permissions, published version), separate from the connection. */
+export const HealthSchema = z.object({
+  checkedAt: z.string(),
+  ok: z.boolean(),
+  /** What is missing, in plain words, e.g. "接收单聊消息". */
+  missing: z.array(z.string()),
+  /** Link that opens the permission page with the missing scopes preselected. */
+  fixUrl: z.string().nullable(),
+  /** Published app version, e.g. "1.0.8". */
+  version: z.string().nullable(),
+  /** Set when the published version changed since the bot was last checked. */
+  versionChanged: z.object({ from: z.string(), to: z.string(), at: z.string() }).nullable(),
+  /** The check itself failed (e.g. network); not proof of a problem. */
+  error: z.string().nullable(),
+});
+export type Health = z.infer<typeof HealthSchema>;
+
 export const StatusSchema = z.object({
   state: ConnStateSchema,
   since: z.string().nullable(),
   retries: z.number(),
   lastError: z.string().nullable(),
   platformName: z.string().nullable(),
+  health: HealthSchema.nullable(),
 });
 export type BotStatus = z.infer<typeof StatusSchema>;
 

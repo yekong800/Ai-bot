@@ -4,11 +4,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { AUDIENCE_LABEL, CAPABILITIES, CHANNELS, ROLE_TEMPLATES, type Access, type BotView, type Role, type Route } from "../shared/model";
-import { getBot, listBots, reconnectBot, removeBot, replaceCredentials, resetChat, setBotEnabled, updateBot } from "../shared/rpc";
+import { checkBotHealth, getBot, listBots, reconnectBot, removeBot, replaceCredentials, resetChat, setBotEnabled, updateBot } from "../shared/rpc";
 import { AccessEditor, RoleEditor, RouteEditor } from "./editors";
 import { DmModule } from "./dm";
-import { Btn, ChannelMark, Field, Notice, Section, Segmented, StateBadge, Toggle, UiContext, clock, stateTone, timeAgo, useStyles } from "./ui";
-import { Wizard } from "./wizard";
+import { Btn, ChannelMark, Field, Notice, PermissionFix, Section, Segmented, StateBadge, Toggle, UiContext, clock, stateTone, timeAgo, useStyles } from "./ui";
+import { VersionChip, VersionPanel } from "./version";
+import { ScanPanel, Wizard } from "./wizard";
 
 export function BotsScreen({ theme, layout }: PluginScreenProps) {
   return (
@@ -23,17 +24,17 @@ function useBots() {
   return useQuery({ queryKey: ["ai-bot", "list"], queryFn: () => list({}), refetchInterval: 5000 });
 }
 
-type Module = "bot" | "dm";
+type Module = "bot" | "dm" | "version";
 
-/** Two modules: Bot (robots that listen and answer) and 私信 (direct messages sent as you). */
+/** Two modules: Bot (robots that listen and answer) and 私信 (direct messages sent as you); the version pill opens 版本与更新. */
 function Shell() {
   const s = useStyles();
   const [module, setModule] = useState<Module>("bot");
+  const [back, setBack] = useState<Exclude<Module, "version">>("bot");
   return (
     <View style={s.screen}>
       <View style={[s.row, { paddingHorizontal: s.compact ? 12 : 20, paddingVertical: 10, borderBottomWidth: 1, borderColor: s.c.border }]}>
-        <Text style={s.title}>ai-bot</Text>
-        <View style={{ flex: 1 }} />
+        <Text style={[s.title, { marginRight: 8 }]}>ai-bot</Text>
         <Segmented<Module>
           value={module}
           onChange={setModule}
@@ -42,8 +43,17 @@ function Shell() {
             { value: "dm", label: "私信" },
           ]}
         />
+        <View style={{ flex: 1 }} />
+        <VersionChip
+          active={module === "version"}
+          onPress={() => {
+            if (module === "version") return setModule(back);
+            setBack(module);
+            setModule("version");
+          }}
+        />
       </View>
-      <View style={{ flex: 1 }}>{module === "bot" ? <Main /> : <DmModule />}</View>
+      <View style={{ flex: 1 }}>{module === "bot" ? <Main /> : module === "dm" ? <DmModule /> : <VersionPanel onBack={() => setModule(back)} />}</View>
     </View>
   );
 }
@@ -76,11 +86,14 @@ function Main() {
   return (
     <View style={[s.screen, { flexDirection: "row" }]}>
       {showList ? (
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: s.compact ? 12 : 20, gap: 12 }}>
+        <ScrollView
+          style={s.compact ? { flex: 1 } : { flexGrow: showDetail ? 0 : 1, flexShrink: 1, flexBasis: showDetail ? 560 : undefined }}
+          contentContainerStyle={[s.page, { padding: s.compact ? 12 : 20, gap: 12 }]}
+        >
           <View style={s.row}>
             <Text style={s.h2}>Bot</Text>
-            <Text style={[s.muted, { flex: 1 }]}>{list.length ? `${list.length} 个${bad ? ` · ${bad} 个异常` : ""}` : ""}</Text>
-            <Btn label="添加 Bot" kind="primary" icon="Plus" onPress={() => setAdding(true)} />
+            {list.length ? <Text style={s.muted}>{`${list.length} 个${bad ? ` · ${bad} 个异常` : ""}`}</Text> : null}
+            <Btn label="添加 Bot" kind="primary" icon="Plus" small onPress={() => setAdding(true)} />
           </View>
           {bots.error ? <Notice tone="danger">{(bots.error as Error).message}</Notice> : null}
           {bots.isLoading ? <Text style={s.muted}>加载中…</Text> : null}
@@ -108,7 +121,8 @@ function Main() {
 
 function BotCard({ bot, active, onPress }: { bot: BotView; active: boolean; onPress: () => void }) {
   const s = useStyles();
-  const failing = bot.status.state === "failed" || bot.status.state === "reconnecting";
+  const noPerm = bot.status.health ? !bot.status.health.ok : false;
+  const failing = bot.status.state === "failed" || bot.status.state === "reconnecting" || noPerm;
   const tpl = ROLE_TEMPLATES[bot.role.template];
   return (
     <Pressable
@@ -127,7 +141,8 @@ function BotCard({ bot, active, onPress }: { bot: BotView; active: boolean; onPr
         <StateBadge state={bot.status.state} retries={bot.status.retries} />
       </View>
       {bot.role.intro ? <Text style={s.body}>{bot.role.intro}</Text> : null}
-      {failing && bot.status.lastError ? <Text style={{ color: s.c.statusDanger, fontSize: 12 }}>⚠ {bot.status.lastError}</Text> : null}
+      {failing && bot.status.lastError && bot.status.state !== "connected" ? <Text style={{ color: s.c.statusDanger, fontSize: 12 }}>⚠ {bot.status.lastError}</Text> : null}
+      {noPerm ? <Text style={{ color: s.c.statusDanger, fontSize: 12 }}>⚠ 缺少权限：{bot.status.health!.missing.join("、")}（收不到 / 发不出消息）</Text> : null}
       <View style={s.row}>
         <Text style={[s.muted, { flex: 1 }]}>
           {bot.route.mode === "fixed" ? "一个专用 Agent" : "每个会话一个 Agent"} · {AUDIENCE_LABEL[bot.access.audience]}
@@ -166,18 +181,18 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
         <View style={s.row}>
           {s.compact ? <Btn label="返回" icon="ChevronLeft" small onPress={onBack} /> : null}
           <ChannelMark channel={bot.channel} />
-          <View style={{ flex: 1 }}>
+          <View style={{ flexShrink: 1 }}>
             <Text style={s.h2}>{bot.name}</Text>
             <Text style={s.muted}>
               {ROLE_TEMPLATES[bot.role.template]?.label ?? "自定义"} · {CHANNELS[bot.channel].label}
             </Text>
           </View>
           <StateBadge state={bot.status.state} retries={bot.status.retries} />
-          {!s.compact ? <Btn label="关闭" small onPress={onBack} /> : null}
         </View>
         <View style={s.wrap}>
           <Btn label={bot.enabled ? "停用" : "启用"} small busy={toggle.isPending} onPress={() => toggle.mutate(!bot.enabled)} />
           {bot.enabled ? <Btn label="重连" small busy={retry.isPending} onPress={() => retry.mutate()} /> : null}
+          {!s.compact ? <Btn label="关闭" small onPress={onBack} /> : null}
         </View>
       </View>
       <ScrollView horizontal style={{ flexGrow: 0, borderBottomWidth: 1, borderColor: s.c.border }} contentContainerStyle={{ paddingHorizontal: 8 }}>
@@ -203,6 +218,9 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
 function Overview({ bot, logs }: { bot: BotView; logs: { id: string; at: string; chatName: string; senderName: string; text: string; status: string }[] }) {
   const s = useStyles();
   const st = bot.status;
+  const check = useRpc(checkBotHealth);
+  const qc = useQueryClient();
+  const recheck = useMutation({ mutationFn: () => check({ id: bot.id }), onSettled: () => qc.invalidateQueries({ queryKey: ["ai-bot"] }) });
   const kpi = (label: string, value: string, color?: string) => (
     <View style={[s.card, { flex: 1, minWidth: 100, gap: 2 }]}>
       <Text style={{ color: color ?? s.c.foreground, fontSize: 18, fontWeight: "600", fontFamily: "Menlo" }}>{value}</Text>
@@ -218,6 +236,21 @@ function Overview({ bot, logs }: { bot: BotView; logs: { id: string; at: string;
         </View>
         {st.platformName ? <Text style={s.muted}>平台上的名字：{st.platformName}</Text> : null}
         {st.lastError && st.state !== "connected" ? <Notice tone="danger">{st.lastError}</Notice> : null}
+        {st.health && !st.health.ok ? (
+          <PermissionFix missing={st.health.missing} fixUrl={st.health.fixUrl} onRecheck={() => recheck.mutate()} rechecking={recheck.isPending} />
+        ) : null}
+        {st.health?.versionChanged ? (
+          <Notice tone="warning">{`飞书应用在 ${clock(st.health.versionChanged.at)} 被重新发布：${st.health.versionChanged.from} → ${st.health.versionChanged.to}。重新发布可能改动权限，请确认机器人还能正常收发。`}</Notice>
+        ) : null}
+        {st.health ? (
+          <View style={s.row}>
+            <Text style={[s.muted, { flexShrink: 1 }]}>
+              {st.health.error ? `权限检查失败：${st.health.error}` : st.health.ok ? "权限检查：收发消息权限正常" : "权限检查：有缺失"}
+              {st.health.version ? ` · 应用版本 ${st.health.version}` : ""} · {timeAgo(st.health.checkedAt)}检查
+            </Text>
+            {st.health.ok ? <Btn label="重新检查" small busy={recheck.isPending} onPress={() => recheck.mutate()} /> : null}
+          </View>
+        ) : null}
       </Section>
       {bot.claimCode && !bot.ownerPlatformId ? (
         <Notice tone="warning">{`还没有认领本人身份。在${CHANNELS[bot.channel].short}里私聊这个机器人，发送「认领 ${bot.claimCode}」。认领后「仅我」等权限才能认出你。`}</Notice>
@@ -420,6 +453,8 @@ function SettingsTab({ bot, onRemoved }: { bot: BotView; onRemoved: () => void }
   const [owner, setOwner] = useState(bot.owner);
   const [creds, setCreds] = useState<Record<string, string>>({});
   const [replacing, setReplacing] = useState(false);
+  const [rescanning, setRescanning] = useState(false);
+  const [rescanId, setRescanId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState("");
   const [archive, setArchive] = useState(true);
   const replace = useRpc(replaceCredentials);
@@ -432,7 +467,17 @@ function SettingsTab({ bot, onRemoved }: { bot: BotView; onRemoved: () => void }
       <Field label="名称" value={name} onChange={setName} />
       <Field label="归属人" value={owner} onChange={setOwner} />
       <Btn label="保存" kind="primary" disabled={name === bot.name && owner === bot.owner} busy={save.isPending} onPress={() => save.mutate({ name, owner })} />
-      <Section title="凭据" right={!replacing ? <Btn label="替换" small onPress={() => setReplacing(true)} /> : null}>
+      <Section
+        title="凭据"
+        right={
+          !replacing && !rescanning ? (
+            <View style={s.row}>
+              {bot.channel === "feishu" ? <Btn label="扫码重新接入" small onPress={() => { setRescanId(null); setRescanning(true); }} /> : null}
+              <Btn label="手填替换" small onPress={() => setReplacing(true)} />
+            </View>
+          ) : null
+        }
+      >
         <Text style={s.body}>
           {CHANNELS[bot.channel].credFields[0]!.label}：{bot.credHint}
         </Text>
@@ -447,6 +492,15 @@ function SettingsTab({ bot, onRemoved }: { bot: BotView; onRemoved: () => void }
               <Btn label="取消" onPress={() => setReplacing(false)} />
             </View>
             {doReplace.error ? <Notice tone="danger">{(doReplace.error as Error).message}</Notice> : null}
+          </View>
+        ) : null}
+        {rescanning ? (
+          <View style={{ gap: 8 }}>
+            <Text style={s.muted}>扫码时选「选已有机器人」接回原来的应用，或新建一个替换。角色、工作目录、开放范围和对话都保留。</Text>
+            <ScanPanel done={rescanId} onDone={(id) => setRescanId(id)} attachTo={bot.id} />
+            <View style={s.row}>
+              <Btn label={rescanId ? "完成" : "取消"} onPress={() => setRescanning(false)} />
+            </View>
           </View>
         ) : null}
       </Section>

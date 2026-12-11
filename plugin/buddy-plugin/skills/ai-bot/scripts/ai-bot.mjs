@@ -19,7 +19,7 @@ const REPO = "yekong800/Ai-bot";
 const PLUGIN_PATH = "plugin";
 const SOURCE = `github:${REPO}:${PLUGIN_PATH}`;
 /** Updated on release; used when GitHub tags cannot be listed. */
-const DEFAULT_REF = "v0.1.0";
+const DEFAULT_REF = "v0.2.0";
 const MIN_PASEO = [0, 15, 0];
 
 const argv = process.argv.slice(2);

@@ -115,7 +115,10 @@ export class BotManager {
       if (bot.id === exceptId || bot.channel !== channel) continue;
       const s = await this.store.secrets(bot.id);
       const existing = channel === "feishu" ? s?.appId : s?.botId;
-      if (existing && existing === key) throw new Error(`这个${channel === "feishu" ? "飞书应用" : "机器人"}已经被「${bot.name}」使用。同一个应用只能接一处，否则消息会被随机分走。`);
+      if (existing && existing === key)
+        throw new Error(
+          `这个${channel === "feishu" ? "飞书应用" : "机器人"}已经被「${bot.name}」使用。同一个应用只能接一处，否则消息会被随机分走。${channel === "feishu" ? `要重新接入它，请打开「${bot.name}」→ 设置 → 凭据 →「扫码重新接入」。` : ""}`,
+        );
     }
   }
 
@@ -181,6 +184,14 @@ export class BotManager {
     return { ok: true as const };
   }
 
+  async checkHealth(id: string) {
+    const bot = (await this.store.bots()).find((b) => b.id === id);
+    if (!bot) throw new Error("Bot 不存在");
+    const s = await this.store.secrets(id);
+    if (bot.channel === "feishu" && s?.appId && s.appSecret) await this.runtimeFor(bot).checkHealth({ appId: s.appId, appSecret: s.appSecret, domain: bot.domain });
+    return { ok: true as const };
+  }
+
   async replaceCredentials(id: string, credentials: Record<string, string>) {
     const bot = (await this.store.bots()).find((b) => b.id === id);
     if (!bot) throw new Error("Bot 不存在");
@@ -191,6 +202,35 @@ export class BotManager {
     await this.assertUniqueCredential(bot.channel, mainKey!, id);
     await this.store.saveSecrets(id, clean);
     const next = await this.store.updateBot(id, (b) => ({ ...b, credHint: hint(mainKey) }));
+    await this.runtimeFor(next).start();
+    return { ok: true as const };
+  }
+
+  /** The ai-bot bot already using this Feishu app, if any. */
+  async botForApp(appId: string): Promise<{ id: string; name: string } | null> {
+    for (const bot of await this.store.bots()) {
+      if (bot.channel !== "feishu") continue;
+      if ((await this.store.secrets(bot.id))?.appId === appId) return { id: bot.id, name: bot.name };
+    }
+    return null;
+  }
+
+  /** Swap in the app from a scan. Keeps role, route, access and chat history; the owner follows the scanner. */
+  async rescan(id: string, scanSessionId: string) {
+    const bot = (await this.store.bots()).find((b) => b.id === id);
+    if (!bot) throw new Error("Bot 不存在");
+    if (bot.channel !== "feishu") throw new Error("只有飞书 Bot 支持扫码接入");
+    const scanned = this.scans.take(scanSessionId);
+    if (!scanned) throw new Error("扫码结果已失效，请重新扫码");
+    await this.assertUniqueCredential("feishu", scanned.appId, id);
+    await this.store.saveSecrets(id, { appId: scanned.appId, appSecret: scanned.appSecret });
+    const next = await this.store.updateBot(id, (b) => ({
+      ...b,
+      domain: scanned.domain,
+      credHint: hint(scanned.appId),
+      ...(scanned.openId ? { ownerPlatformId: scanned.openId, claimCode: undefined } : {}),
+      updatedAt: new Date().toISOString(),
+    }));
     await this.runtimeFor(next).start();
     return { ok: true as const };
   }

@@ -6,8 +6,10 @@ import { BotManager } from "./server/manager";
 import { initModules } from "./server/modules";
 import { ScanSessions } from "./server/scan";
 import { Store } from "./server/store";
+import { VersionService } from "./server/version";
 import {
   beginScan,
+  checkBotHealth,
   checkDirectory,
   createBot,
   getBot,
@@ -17,12 +19,14 @@ import {
   reconnectBot,
   removeBot,
   replaceCredentials,
+  rescanBot,
   resetChat,
   setBotEnabled,
   testCredentials,
   updateBot,
 } from "./shared/rpc";
 import { dmAuthBegin, dmAuthPoll, dmRemoveAccount, dmSetAgent, dmState, dmUpdateSettings } from "./shared/dm";
+import { versionState, versionUpdate } from "./shared/version";
 
 const NATIVE_TOOL_PROVIDERS = new Set(["claude", "codex"]);
 
@@ -48,12 +52,14 @@ export default function contribute(server: PluginServerContext) {
   server.handle(updateBot, withPaseo(({ id, patch }) => manager.update(id, patch)));
   server.handle(setBotEnabled, withPaseo(({ id, enabled }) => manager.setEnabled(id, enabled)));
   server.handle(reconnectBot, withPaseo(({ id }) => manager.reconnect(id)));
+  server.handle(checkBotHealth, withPaseo(({ id }) => manager.checkHealth(id)));
   server.handle(removeBot, withPaseo(({ id, archiveAgents }) => manager.remove(id, archiveAgents)));
   server.handle(replaceCredentials, withPaseo(({ id, credentials }) => manager.replaceCredentials(id, credentials)));
   server.handle(testCredentials, withPaseo(({ channel, credentials }) => manager.test(channel, credentials)));
   server.handle(resetChat, withPaseo(({ id, chatKey }) => manager.resetChat(id, chatKey)));
   server.handle(listProviders, withPaseo(() => manager.providers()));
   server.handle(checkDirectory, withPaseo(({ path }) => manager.checkDirectory(path)));
+  server.handle(rescanBot, withPaseo(({ id, scanSessionId }) => manager.rescan(id, scanSessionId)));
   server.handle(beginScan, withPaseo(() => scans.begin()));
   server.handle(
     pollScan,
@@ -65,6 +71,8 @@ export default function contribute(server: PluginServerContext) {
         platformName: s.result?.platformName ?? null,
         ownerName: null,
         error: s.state === "error" ? s.error : null,
+        check: s.result?.check ?? null,
+        existingBot: s.result ? await manager.botForApp(s.result.appId) : null,
       };
     }),
   );
@@ -99,10 +107,20 @@ export default function contribute(server: PluginServerContext) {
     return { ...request, mcpServers: { ...request.mcpServers, "ai-bot-dm": { type: "http", url, alwaysLoad: true } } };
   });
 
+  // 版本 ----------------------------------------------------------------------
+  const version = VersionService.readCurrent(startup.directory).then((current) => {
+    const service = new VersionService(store, current);
+    service.start();
+    return service;
+  });
+  server.handle(versionState, async ({ refresh }) => (await version).state(refresh));
+  server.handle(versionUpdate, async ({ tag }) => (await version).update(tag));
+
   void manager.startAll().then(() => console.log(`[ai-bot] server ready (paseo at startup: ${startup.paseo ? "yes" : "no"}, dir: ${startup.directory ?? "?"})`));
 
   return async () => {
     removeOpenHook();
+    (await version).stop();
     await dmMcp.stop();
     await manager.stopAll();
   };

@@ -54,6 +54,9 @@ export const setBotEnabled = defineRpc({
 
 export const reconnectBot = defineRpc({ name: "bots.reconnect", input: z.object({ id: z.string() }), output: Ok });
 
+/** Re-check the platform app's permissions and published version now. */
+export const checkBotHealth = defineRpc({ name: "bots.check-health", input: z.object({ id: z.string() }), output: Ok });
+
 export const removeBot = defineRpc({
   name: "bots.remove",
   input: z.object({ id: z.string(), archiveAgents: z.boolean() }),
@@ -81,6 +84,18 @@ export const resetChat = defineRpc({
 export const QrMatrixSchema = z.object({ size: z.number(), cells: z.string() });
 export type QrMatrix = z.infer<typeof QrMatrixSchema>;
 
+export const ReuseSchema = z.object({
+  reused: z.boolean(),
+  versions: z.number(),
+  previousVersion: z.string().nullable(),
+  newVersion: z.string().nullable(),
+  republished: z.boolean(),
+  dropped: z.object({ tenant: z.array(z.string()), user: z.array(z.string()), events: z.array(z.string()) }),
+  restoreJson: z.string().nullable(),
+  permissionPage: z.string(),
+  eventPage: z.string(),
+});
+
 /** Scan-to-create a Feishu bot app. The app secret stays in the daemon's scan session. */
 export const beginScan = defineRpc({
   name: "scan.begin",
@@ -97,8 +112,24 @@ export const pollScan = defineRpc({
     platformName: z.string().nullable(),
     ownerName: z.string().nullable(),
     error: z.string().nullable(),
+    /** Self-check of the app right after scanning. */
+    check: z
+      .object({
+        reused: z.boolean(),
+        versions: z.number(),
+        missing: z.array(z.string()),
+        fixUrl: z.string().nullable(),
+        reuse: ReuseSchema.nullable().optional(),
+      })
+      .nullable()
+      .optional(),
+    /** The scanned app is already connected as this ai-bot bot; offer to re-attach it instead of creating a duplicate. */
+    existingBot: z.object({ id: z.string(), name: z.string() }).nullable().optional(),
   }),
 });
+
+/** Re-attach an existing bot with the app returned by a scan (same app re-scanned, or a different one). */
+export const rescanBot = defineRpc({ name: "bots.rescan", input: z.object({ id: z.string(), scanSessionId: z.string() }), output: Ok });
 
 export const listProviders = defineRpc({
   name: "providers.list",

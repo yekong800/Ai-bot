@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { QrMatrix } from "../shared/rpc";
-import { botInfo } from "./channels/feishu";
+import { botInfo, checkFeishuApp, inspectReuse, permissionUrl, type ReuseReport } from "./channels/feishu";
 import { qrcode } from "./modules";
 import { describeError } from "./channels/types";
 
@@ -18,12 +18,24 @@ export interface ScanResult {
   domain: "feishu" | "lark";
   openId: string | null;
   platformName: string | null;
+  /** Self-check right after scanning: Feishu may hand back an existing personal-agent app and republish it. */
+  check: ScanCheck | null;
+}
+
+export interface ScanCheck {
+  reused: boolean;
+  versions: number;
+  missing: string[];
+  fixUrl: string | null;
+  /** What Feishu's republish removed compared with the version before the scan. */
+  reuse: ReuseReport | null;
 }
 
 interface Session {
   id: string;
   deviceCode: string;
   interval: number;
+  startedAt: number;
   expiresAt: number;
   nextPollAt: number;
   domain: "feishu" | "lark";
@@ -74,6 +86,7 @@ export class ScanSessions {
       id: randomUUID(),
       deviceCode,
       interval,
+      startedAt: Date.now(),
       expiresAt: Date.now() + expireIn * 1000,
       nextPollAt: Date.now() + interval * 1000,
       domain: "feishu",
@@ -88,7 +101,7 @@ export class ScanSessions {
   /** Polls Feishu at most once per interval; extra calls return the cached state. */
   async poll(id: string): Promise<Session> {
     const s = this.sessions.get(id);
-    if (!s) return { id, deviceCode: "", interval: 5, expiresAt: 0, nextPollAt: 0, domain: "feishu", state: "expired", error: null, result: null };
+    if (!s) return { id, deviceCode: "", interval: 5, startedAt: 0, expiresAt: 0, nextPollAt: 0, domain: "feishu", state: "expired", error: null, result: null };
     if (s.state !== "pending") return s;
     if (Date.now() > s.expiresAt) {
       s.state = "expired";
@@ -110,11 +123,19 @@ export class ScanSessions {
           domain: s.domain,
           openId: (res.user_info as { open_id?: string } | undefined)?.open_id ?? null,
           platformName: null,
+          check: null,
         };
         try {
           result.platformName = (await botInfo(result)).name;
         } catch {
           // A brand-new app can take a moment before the bot API answers; the name is optional.
+        }
+        try {
+          const h = await checkFeishuApp(result);
+          const reuse = h.versionCount > 1 ? await inspectReuse(result, s.startedAt).catch(() => null) : null;
+          result.check = { reused: h.versionCount > 1, versions: h.versionCount, missing: h.missing, fixUrl: h.missing.length ? permissionUrl(result, h.missingScopes) : null, reuse };
+        } catch {
+          // Best effort; the bot's own health check runs again after it connects.
         }
         s.result = result;
         s.state = "done";

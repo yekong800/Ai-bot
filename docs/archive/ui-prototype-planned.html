@@ -1,0 +1,588 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ai-bot · 原型</title>
+<style>
+:root{
+  --s0:#0f1115;--s1:#171a21;--s2:#1f232c;--bd:#2a2f3a;--fg:#e7e9ee;--mu:#8b93a5;
+  --ac:#4f7cff;--ok:#22c55e;--warn:#f59e0b;--err:#ef4444;--fs:#3370ff;--wc:#07c160;
+}
+body.light{--s0:#f6f7f9;--s1:#fff;--s2:#eef0f4;--bd:#dde1e8;--fg:#1b1f27;--mu:#626b7c}
+*{box-sizing:border-box}
+body{margin:0;font:13px/1.5 -apple-system,"PingFang SC",sans-serif;background:var(--s0);color:var(--fg);display:flex;height:100vh;overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer}
+.side{width:220px;background:var(--s1);border-right:1px solid var(--bd);padding:12px 8px;flex-shrink:0}
+.side .logo{font-weight:600;padding:6px 10px 14px;color:var(--mu)}
+.srow{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;color:var(--mu)}
+.srow.on{background:var(--s2);color:var(--fg)}
+.srow .cnt{margin-left:auto;font-size:11px;background:var(--s2);padding:0 6px;border-radius:999px}
+.srow .red{width:7px;height:7px;border-radius:50%;background:var(--err)}
+.main{flex:1;display:flex;min-width:0}
+.list{flex:1;overflow:auto;padding:24px;min-width:0}
+.top{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.top h1{font-size:18px;margin:0}
+.top .sub{color:var(--mu)}
+.btn{border:1px solid var(--bd);background:var(--s1);padding:7px 12px;border-radius:8px}
+.btn.pri{background:var(--ac);border-color:var(--ac);color:#fff}
+.btn.dan{color:var(--err)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.sp{flex:1}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;align-items:center}
+.chip{border:1px solid var(--bd);background:transparent;padding:4px 10px;border-radius:999px;color:var(--mu)}
+.chip.on{background:var(--s2);color:var(--fg);border-color:var(--mu)}
+input,select,textarea{background:var(--s0);border:1px solid var(--bd);color:var(--fg);padding:7px 10px;border-radius:8px;font:inherit;width:100%}
+.search{width:180px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.card{background:var(--s1);border:1px solid var(--bd);border-radius:10px;padding:14px 16px;cursor:pointer;position:relative}
+.card:hover{background:var(--s2)}
+.card.sel{border-color:var(--ac)}
+.card.bad::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;background:var(--err);border-radius:3px}
+.card.other{opacity:.5;cursor:default}
+.ch{display:flex;align-items:center;gap:10px}
+.ico{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:#fff;font-weight:700;font-size:12px;flex-shrink:0}
+.ico.fs{background:var(--fs)}.ico.wc{background:var(--wc)}.ico.wx{background:#2aae67}
+.mods{display:inline-flex;border:1px solid var(--bd);border-radius:8px;overflow:hidden;margin-left:12px}.mods button{border:none;background:none;padding:6px 16px;color:var(--mu)}.mods button.on{background:var(--ac);color:#fff}
+.bubble{background:var(--s2);border-radius:12px;padding:10px 12px;max-width:260px}
+.name{font-weight:600}
+.mu{color:var(--mu);font-size:12px}
+.meta{display:flex;justify-content:space-between;margin-top:10px;font-size:12px;color:var(--mu)}
+.errline{color:var(--err);font-size:12px;margin-top:6px}
+.badge{display:inline-flex;align-items:center;gap:6px;font-size:12px}
+.dot{width:8px;height:8px;border-radius:50%}
+.d-ok{background:var(--ok)}.d-warn{border:2px solid var(--warn)}.d-err{background:var(--err)}.d-off{border:2px solid var(--mu)}
+.d-conn{background:var(--warn);animation:p 1s infinite}@keyframes p{50%{opacity:.3}}
+.group{margin:20px 0 8px;color:var(--mu);font-size:12px}
+.detail{width:480px;border-left:1px solid var(--bd);background:var(--s1);display:none;flex-direction:column;flex-shrink:0}
+.detail.show{display:flex}
+.dh{padding:16px;border-bottom:1px solid var(--bd)}
+.dh .acts{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.back{display:none}
+.tabs{display:flex;gap:4px;padding:0 12px;border-bottom:1px solid var(--bd);overflow-x:auto}
+.tab{background:none;border:none;padding:10px 10px;color:var(--mu);border-bottom:2px solid transparent;white-space:nowrap}
+.tab.on{color:var(--fg);border-color:var(--ac)}
+.db{padding:16px;overflow:auto;flex:1}
+.box{background:var(--s0);border:1px solid var(--bd);border-radius:10px;padding:12px 14px;margin-bottom:12px}
+.box h4{margin:0 0 8px;font-size:13px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+.kpi{background:var(--s0);border:1px solid var(--bd);border-radius:10px;padding:10px}
+.kpi b{font:600 18px ui-monospace,monospace;display:block}
+.errbox{background:color-mix(in srgb,var(--err) 12%,transparent);border:1px solid color-mix(in srgb,var(--err) 40%,transparent);border-radius:8px;padding:8px 10px;color:var(--err);margin-top:8px}
+.warnbox{background:color-mix(in srgb,var(--warn) 12%,transparent);border:1px solid color-mix(in srgb,var(--warn) 40%,transparent);border-radius:8px;padding:8px 10px;color:var(--warn);margin-top:10px}
+.okbox{background:color-mix(in srgb,var(--ok) 12%,transparent);border:1px solid color-mix(in srgb,var(--ok) 40%,transparent);border-radius:8px;padding:8px 10px;color:var(--ok);margin-top:10px}
+table{width:100%;border-collapse:collapse;font-size:12px}
+td,th{text-align:left;padding:7px 6px;border-bottom:1px solid var(--bd)}
+th{color:var(--mu);font-weight:500}
+tr.clk{cursor:pointer}tr.clk:hover{background:var(--s2)}
+.chain{padding:6px 0 6px 12px;border-left:2px solid var(--bd);margin:6px 0 6px 6px;font-size:12px;color:var(--mu)}
+.chain .f{color:var(--err)}
+.opt{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--bd);border-radius:10px;padding:10px 12px;margin-bottom:8px;cursor:pointer}
+.opt.on{border-color:var(--ac);background:color-mix(in srgb,var(--ac) 8%,transparent)}
+.field{margin-bottom:12px}.field label{display:block;color:var(--mu);font-size:12px;margin-bottom:4px}
+.row{display:flex;gap:8px;align-items:center}
+.sw{width:34px;height:20px;border-radius:999px;background:var(--bd);position:relative;flex-shrink:0;border:none}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:.15s}
+.sw.on{background:var(--ac)}.sw.on::after{left:16px}
+.note{color:var(--mu);font-size:12px;margin-top:12px}
+.mask{position:fixed;inset:0;background:#0008;display:none;place-items:center;z-index:10}
+.mask.show{display:grid}
+.modal{width:640px;max-width:100%;max-height:92vh;background:var(--s1);border:1px solid var(--bd);border-radius:12px;display:flex;flex-direction:column}
+.mh{padding:16px;border-bottom:1px solid var(--bd);display:flex;align-items:center}
+.steps{display:flex;gap:6px;padding:12px 16px;border-bottom:1px solid var(--bd);font-size:12px;color:var(--mu)}
+.steps span{flex:1;padding-top:6px;border-top:3px solid var(--bd)}
+.steps span.done{border-color:var(--ac);color:var(--fg)}
+.stepmini{display:none}
+.mb{padding:16px;overflow:auto;flex:1}
+.mf{padding:12px 16px;border-top:1px solid var(--bd);display:flex;gap:8px}
+.types{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.type{border:1px solid var(--bd);border-radius:10px;padding:12px;cursor:pointer}
+.type.on{border-color:var(--ac);background:color-mix(in srgb,var(--ac) 8%,transparent)}
+.tag{font-size:11px;border:1px solid var(--bd);border-radius:999px;padding:0 6px;color:var(--mu)}
+.two{display:grid;grid-template-columns:1fr 220px;gap:16px}
+.check label{display:flex;gap:6px;font-size:12px;color:var(--mu);margin-bottom:6px}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--s2);border:1px solid var(--bd);padding:10px 16px;border-radius:8px;display:none;z-index:20}
+.tools{position:fixed;right:12px;bottom:12px;display:flex;gap:6px;z-index:30}
+.nav{display:flex;gap:4px;border-bottom:1px solid var(--bd);margin-bottom:16px;overflow-x:auto}
+.nav button{background:none;border:none;padding:8px 12px;color:var(--mu);border-bottom:2px solid transparent;white-space:nowrap}
+.nav button.on{color:var(--fg);border-color:var(--ac)}
+.num{font-size:11px;background:var(--err);color:#fff;border-radius:999px;padding:0 6px;margin-left:4px}
+.rule{display:flex;gap:12px;align-items:center;background:var(--s1);border:1px solid var(--bd);border-radius:10px;padding:12px 14px;margin-bottom:8px;cursor:pointer}
+.rule:hover{background:var(--s2)}
+.st{font-size:11px;border-radius:999px;padding:1px 8px;border:1px solid var(--bd);color:var(--mu);white-space:nowrap}
+.st.ok{color:var(--ok);border-color:var(--ok)}.st.dry{color:var(--warn);border-color:var(--warn)}
+.ed{display:grid;grid-template-columns:1fr 320px;gap:16px}
+.seg{background:var(--s1);border:1px solid var(--bd);border-radius:10px;padding:12px 14px;margin-bottom:12px}
+.seg h4{margin:0 0 10px;font-size:13px}.seg h4 em{font-style:normal;color:var(--ac);margin-right:6px}
+.line{display:flex;gap:8px;align-items:center;margin-bottom:8px}.line select,.line input{flex:1}
+.idn{display:inline-flex;border:1px solid var(--bd);border-radius:8px;overflow:hidden}.idn button{border:none;background:none;padding:5px 10px;color:var(--mu)}.idn button.on{background:var(--ac);color:#fff}
+.would{border:1px dashed var(--mu);border-radius:8px;padding:8px 10px;margin-top:6px;font-size:12px}
+.board{display:grid;grid-template-columns:repeat(4,minmax(200px,1fr));gap:12px;overflow-x:auto}
+.col{background:var(--s1);border:1px solid var(--bd);border-radius:10px;padding:10px;min-height:300px}
+.col h4{margin:0 0 10px;font-size:12px;color:var(--mu)}
+.iss{background:var(--s0);border:1px solid var(--bd);border-radius:8px;padding:10px;margin-bottom:8px;cursor:pointer}
+.iss:hover{border-color:var(--mu)}
+.pb{font-size:11px;font-weight:700;color:#fff;border-radius:4px;padding:0 5px;margin-right:6px}
+.p0{background:var(--err)}.p1{background:#f97316}.p2{background:var(--ac)}.p3{background:var(--mu)}
+.over{color:var(--err);font-size:12px}
+.tl{border-left:2px solid var(--bd);margin-left:6px;padding-left:14px}
+.tl div{position:relative;margin-bottom:12px;font-size:12px}.tl div::before{content:"";position:absolute;left:-19px;top:5px;width:8px;height:8px;border-radius:50%;background:var(--mu)}
+.tl .auto::before{background:var(--ac)}
+.quote{border-left:3px solid var(--fs);padding:6px 10px;background:var(--s0);border-radius:0 8px 8px 0;font-size:12px}
+.qr{width:200px;height:200px;background:#fff;padding:10px;border-radius:8px;display:grid;grid-template-columns:repeat(25,1fr);margin:0 auto;position:relative}
+.qr i{background:#111}.qr.exp{opacity:.25}
+.qrexp{position:absolute;inset:0;display:grid;place-items:center;color:#111;font-weight:600;cursor:pointer}
+.qrm{width:420px;max-width:100%;background:var(--s1);border:1px solid var(--bd);border-radius:12px;padding:16px}
+.segc{display:inline-flex;border:1px solid var(--bd);border-radius:8px;overflow:hidden;margin-bottom:14px}.segc button{border:none;background:none;padding:6px 14px;color:var(--mu)}.segc button.on{background:var(--s2);color:var(--fg)}
+.perm td:last-child{text-align:right}
+.t3{grid-template-columns:repeat(3,1fr)}.ed2{margin-top:14px;grid-template-columns:1fr 260px}
+.empty{text-align:center;padding:80px 20px;color:var(--mu)}
+@media (max-width:760px){
+  .t3{grid-template-columns:1fr 1fr}.ed2{grid-template-columns:1fr}
+  .ed{grid-template-columns:1fr}.board{grid-template-columns:repeat(4,240px)}
+  .side{display:none}.list{padding:16px}.grid{grid-template-columns:1fr}
+  .detail{position:fixed;inset:0;width:auto;z-index:5}.back{display:inline-block}
+  .kpis{grid-template-columns:1fr 1fr}.search{width:100%}
+  .modal{height:100vh;max-height:none;border-radius:0}.steps{display:none}.stepmini{display:inline;color:var(--mu);margin-left:8px}
+  .types,.two{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<nav class="side">
+  <div class="logo">Paseo</div>
+  <div class="srow">⌂ 首页</div>
+  <div class="srow">⚙ 工作区</div>
+  <div class="srow on">🤖 ai-bot <span class="red" title="1 个异常"></span><span class="cnt" id="sideCnt">3</span></div>
+  <div class="srow" onclick="go('outbox')">📤 发件箱 <span class="cnt" id="sideOut">3</span></div>
+  <div class="srow">☰ Team Workflow</div>
+</nav>
+
+<div class="main">
+  <section class="list">
+    <div class="top">
+      <h1>ai-bot</h1><span class="mods" id="mods"></span><span class="sub" id="summary" style="margin-left:8px"></span><span class="sp"></span>
+      <span id="topAct"></span>
+    </div>
+    <div class="nav" id="nav"></div>
+    <div id="v-bots">
+    <div class="filters">
+      <button class="chip on" data-f="ch" data-v="all">全部</button>
+      <button class="chip" data-f="ch" data-v="fs">飞书</button>
+      <button class="chip" data-f="ch" data-v="wc">企业微信</button>
+      <span style="width:8px"></span>
+      <button class="chip on" data-f="st" data-v="all">全部状态</button>
+      <button class="chip" data-f="st" data-v="ok">在线</button>
+      <button class="chip" data-f="st" data-v="bad">异常</button>
+      <button class="chip" data-f="st" data-v="off">停用</button>
+      <span class="sp"></span>
+      <span class="row mu"><button class="sw on" id="mineSw" onclick="toggleMine()" aria-label="只看我的"></button>只看我的</span>
+      <input class="search" placeholder="搜索 Bot 名称" oninput="state.q=this.value;renderList()">
+    </div>
+    <div id="cards"></div>
+    </div>
+    <div id="v-other"></div>
+  </section>
+
+  <aside class="detail" id="detail">
+    <div class="dh">
+      <div class="ch">
+        <button class="btn back" onclick="closeDetail()">‹ 返回</button>
+        <div class="ico" id="dIco"></div>
+        <div><div class="name" id="dName"></div><div class="mu" id="dType"></div></div>
+        <span class="sp"></span><span id="dBadge"></span>
+      </div>
+      <div class="acts" id="dActs"></div>
+    </div>
+    <div class="tabs" id="tabs"></div>
+    <div class="db" id="dBody"></div>
+  </aside>
+</div>
+
+<div class="mask" id="wiz">
+  <div class="modal">
+    <div class="mh"><b>添加 Bot</b><span class="stepmini" id="stepMini"></span><span class="sp"></span><button class="btn" onclick="closeWizard()" aria-label="关闭">✕</button></div>
+    <div class="steps" id="steps"></div>
+    <div class="mb" id="wBody"></div>
+    <div class="mf"><button class="btn" id="wPrev" onclick="wStep(-1)">上一步</button><span class="sp"></span><button class="btn pri" id="wNext" onclick="wStep(1)">下一步</button></div>
+  </div>
+</div>
+
+<div class="mask" id="qrMask"><div class="qrm" id="qrBody"></div></div>
+<div class="toast" id="toast"></div>
+<div class="tools">
+  <button class="btn" onclick="document.body.classList.toggle('light')">切换深浅</button>
+  <button class="btn" onclick="bots.length?(bots.splice(0),renderList(),closeDetail()):location.reload()">空状态 / 还原</button>
+</div>
+
+<script>
+const TYPES={
+  'fs-app':{ch:'fs',label:'飞书 · 应用机器人',desc:'私聊或群里 @ 它，消息交给 Paseo Agent，回复回到飞书。',need:['App ID','App Secret'],prep:['开放平台创建企业自建应用，开启机器人能力','事件与回调：选「使用长连接接收事件」','添加事件 im.message.receive_v1','开通收私聊消息、收群 @ 消息、发消息权限','创建版本并发布']},
+  'wc-ai':{ch:'wc',label:'企业微信 · 智能机器人',desc:'API 模式长连接，支持流式回复，无需公网地址。',need:['Bot ID','Secret'],prep:['管理后台创建智能机器人，选 API 模式','连接方式选「长连接」，复制 Bot ID 和 Secret','把机器人加到目标群或设置可见范围']},
+};
+const ST={ok:['d-ok','已连接'],conn:['d-conn','连接中…'],retry:['d-warn','重连中（第 3 次）'],err:['d-err','连接失败'],off:['d-off','已停用']};
+let bots=[
+  {id:'b1',name:'金运研发助手',role:'dev',type:'fs-app',st:'ok',up:'3 小时',owner:'夜空',mine:true,route:'固定：Jinyun-app/backend · 后端 Agent',today:42,last:'2 分钟前',cred:'cli_a1b2…c3d4'},
+  {id:'b2',name:'Kinyo 文档答疑',role:'doc',type:'wc-ai',st:'retry',owner:'夜空',mine:true,route:'每会话新建 · kinyo-docs · 只读',today:17,last:'25 分钟前',err:'auth failed: secret invalid (40001)',cred:'••••3f9a'},
+  {id:'b3',name:'项目问题跟踪',role:'issue',type:'fs-app',st:'off',owner:'夜空',mine:true,route:'固定：Jinyun-app/docs · 文档 Agent',today:0,last:'3 天前',cred:'cli_e5f6…a7b8'},
+  {id:'b4',name:'李四的bot',type:'fs-app',st:'ok',owner:'李四',mine:false},
+  {id:'b5',name:'同事的会议助手',type:'fs-app',st:'ok',owner:'赵六',mine:false},
+];
+const state={ch:'all',st:'all',mine:true,q:'',sel:null,tab:'概览'};
+const $=id=>document.getElementById(id);
+const badge=s=>`<span class="badge"><span class="dot ${ST[s][0]}"></span>${ST[s][1]}</span>`;
+const ico=t=>`<div class="ico ${TYPES[t].ch}">${{fs:'飞',wc:'企',wx:'微'}[TYPES[t].ch]}</div>`;
+const isBad=b=>b.st==='err'||b.st==='retry';
+function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',2200)}
+
+document.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{
+  document.querySelectorAll(`.chip[data-f=${c.dataset.f}]`).forEach(x=>x.classList.remove('on'));
+  c.classList.add('on');state[c.dataset.f]=c.dataset.v;renderList();
+});
+function toggleMine(){state.mine=!state.mine;$('mineSw').classList.toggle('on',state.mine);renderList()}
+
+function renderList(){
+  const mine=bots.filter(b=>b.mine);
+  $('summary').textContent=mine.length?`${mine.length} 个 · ${mine.filter(isBad).length} 个异常`:'';
+  $('sideCnt').textContent=mine.filter(b=>b.st==='ok').length;
+  if(!mine.length){$('cards').innerHTML=`<div class="empty"><div style="font-size:40px">🤖</div><h3 style="color:var(--fg)">把飞书或企业微信的机器人接到 Paseo Agent</h3><p>手机上 @ 它派活，Agent 回复自动回到聊天里。不需要公网地址。</p><div class="row" style="justify-content:center;margin-top:16px"><button class="btn pri" onclick="openWizard('fs-app')">添加飞书 Bot</button><button class="btn pri" style="background:var(--wc);border-color:var(--wc)" onclick="openWizard('wc-ai')">添加企业微信 Bot</button></div></div>`;return}
+  const pass=b=>(state.ch==='all'||TYPES[b.type].ch===state.ch)&&(state.st==='all'||(state.st==='ok'&&b.st==='ok')||(state.st==='bad'&&isBad(b))||(state.st==='off'&&b.st==='off'))&&b.name.includes(state.q);
+  const card=b=>b.mine?`<div class="card ${isBad(b)?'bad':''} ${state.sel===b.id?'sel':''}" onclick="openDetail('${b.id}')">
+      <div class="ch">${ico(b.type)}<div style="min-width:0"><div class="name">${b.name}</div><div class="mu">${ROLES[b.role]?ROLES[b.role].n+' · ':''}${TYPES[b.type].label}</div></div><span class="sp"></span>${badge(b.st)}</div>
+      ${b.err?`<div class="errline">⚠ ${b.err}</div>`:''}
+      <div class="meta"><span>→ ${b.route}</span></div>
+      <div class="meta"><span>今日 ${b.today} 条</span><span>最近 ${b.last}</span></div></div>`
+    :`<div class="card other" title="属于 ${b.owner}，只读"><div class="ch">${ico(b.type)}<div><div class="name">${b.name}</div><div class="mu">${TYPES[b.type].label} · ${b.owner}</div></div><span class="sp"></span>${badge(b.st)}</div></div>`;
+  let h=`<div class="grid">${mine.filter(pass).map(card).join('')||'<div class="mu">没有符合条件的 Bot</div>'}</div>`;
+  if(!state.mine){const o=bots.filter(b=>!b.mine&&pass(b));if(o.length)h+=`<div class="group">其他使用人（只读）</div><div class="grid">${o.map(card).join('')}</div>`}
+  $('cards').innerHTML=h;
+}
+
+function openDetail(id){state.sel=id;state.tab='概览';renderDetail();renderList();$('detail').classList.add('show')}
+function closeDetail(){state.sel=null;$('detail').classList.remove('show');renderList()}
+function renderDetail(){
+  const b=bots.find(x=>x.id===state.sel);if(!b)return;
+  const t=TYPES[b.type];
+  $('dIco').className='ico '+t.ch;$('dIco').style.background='';$('dIco').textContent=t.ch==='fs'?'飞':'企';
+  $('dName').textContent=b.name;$('dType').textContent=t.label;$('dBadge').innerHTML=badge(b.st);
+  $('dActs').innerHTML=`<button class="btn" onclick="toggleBot()">${b.st==='off'?'启用':'停用'}</button><button class="btn" onclick="reconnect()">重连</button><button class="btn" onclick="toast('选择会话 → 预览 → 确认发送')">发测试消息</button>`;
+  const tabs=['概览','角色','路由','权限','会话','日志','设置'];
+  if(!tabs.includes(state.tab))state.tab='概览';
+  $('tabs').innerHTML=tabs.map(x=>`<button class="tab ${x===state.tab?'on':''}" onclick="state.tab='${x}';renderDetail()">${x}</button>`).join('');
+  $('dBody').innerHTML=TAB[state.tab](b,t);
+}
+function toggleBot(){const b=bots.find(x=>x.id===state.sel);b.st=b.st==='off'?'ok':'off';delete b.err;renderDetail();renderList();toast(b.st==='off'?'已停用，连接已断开':'已启用')}
+function reconnect(){const b=bots.find(x=>x.id===state.sel);b.st='conn';renderDetail();renderList();setTimeout(()=>{b.st='ok';delete b.err;b.up='刚刚';renderDetail();renderList();toast('已连接')},1500)}
+
+const LOGS=[
+  ['14:32:08','产品群','张三','后端接口文档更新了吗？','后端 Agent','ok','8.2s'],
+  ['14:20:51','私聊 · 夜空','夜空','跑一下单元测试，把失败的列出来','后端 Agent','ok','46.0s'],
+  ['14:02:13','测试群','李四','/status','—','ok','0.3s'],
+  ['13:58:40','外部合作群','张三','帮我查下服务器密码','—','deny',''],
+  ['13:41:02','私聊 · 夜空','夜空','重构订单模块','后端 Agent','err','600s'],
+];
+const LST={ok:['d-ok','已回复'],deny:['d-off','已拒绝'],err:['d-err','失败']};
+const TAB={
+  '角色':b=>roleForm(b,false),
+  '概览':(b,t)=>`
+    <div class="box"><h4>连接</h4>${badge(b.st)}${b.st==='ok'?`<span class="mu"> · 已连接 ${b.up} · 重连 0 次</span>`:''}
+      ${b.err?`<div class="errbox">最近错误：${b.err}<br><span style="color:var(--mu)">排查：在企业微信管理后台确认 Secret 是否被重置，到「设置 → 凭据」替换后会自动重连。</span></div>`:''}</div>
+    <div class="kpis"><div class="kpi"><b>${b.today}</b><span class="mu">今日收到</span></div><div class="kpi"><b>${Math.max(b.today-2,0)}</b><span class="mu">已回复</span></div><div class="kpi"><b style="color:var(--err)">1</b><span class="mu">失败</span></div><div class="kpi"><b>12.4s</b><span class="mu">平均耗时</span></div></div>
+    <div class="box"><h4>最近消息</h4><table>${LOGS.slice(0,4).map(l=>`<tr class="clk" onclick="state.tab='日志';renderDetail()"><td class="mu">${l[0]}</td><td>${l[1]}</td><td>${l[3]}</td><td>${badge2(l[5])}</td></tr>`).join('')}</table></div>
+    <div class="note">ⓘ Bot 运行在这台电脑的 Paseo 上，电脑睡眠或关机时不在线。</div>`,
+  '路由':b=>`
+    <div class="opt ${b.type!=='wc-ai'?'on':''}"><input type="radio" ${b.type!=='wc-ai'?'checked':''} style="width:auto"><div><b>固定 Agent</b><div class="mu">所有消息交给同一个 Agent</div></div></div>
+    <div class="opt ${b.type==='wc-ai'?'on':''}"><input type="radio" ${b.type==='wc-ai'?'checked':''} style="width:auto"><div><b>每个会话一个 Agent</b><div class="mu">每个群/私聊首次发消息时自动创建 Agent，保留各自上下文</div></div></div>
+    ${b.type!=='wc-ai'?`<div class="field"><label>目标 Agent（只列你能操作的）</label><select><optgroup label="Jinyun-app/backend"><option>后端 Agent · 空闲</option></optgroup><optgroup label="Jinyun-app/admin-web"><option>admin 前端 Agent · 运行中</option></optgroup></select></div>`
+    :`<div class="field"><label>工作区</label><select><option>kinyo-docs</option><option>Jinyun-app/docs</option></select></div>
+      <div class="row"><div class="field" style="flex:1"><label>Provider / 模型</label><select><option>Claude Code · Opus 5.5</option><option>Codex · GPT-6.1 Sol</option></select></div>
+      <div class="field" style="flex:1"><label>模式</label><select><option>只读（推荐）</option><option>默认</option><option>完全权限</option></select></div></div>
+      <div class="field"><label>附加系统提示</label><textarea rows="2">你是 Kinyo 文档答疑助手，只根据工作区内文档回答。</textarea></div>`}
+    <div class="box"><h4>按会话覆盖</h4><table><tr><th>会话</th><th>目标</th><th></th></tr><tr><td>测试群</td><td>QA Agent</td><td><button class="btn">移除</button></td></tr></table><button class="btn" style="margin-top:8px">＋ 添加覆盖</button></div>`,
+  '权限':()=>`
+    ${view==='bots'&&state.sel&&!$('wiz').classList.contains('show')?`<div class="box"><h4>权限检查 <span class="mu" style="font-weight:400">· 应用在飞书开放平台已开通的权限</span></h4><table class="perm">
+      <tr><td>收私聊消息、收群 @ 消息</td><td style="color:var(--ok)">✓ 已开通</td></tr>
+      <tr><td>以应用身份发消息</td><td style="color:var(--ok)">✓ 已开通</td></tr>
+      <tr><td>获取群组中所有消息 <span class="mu">（群监听需要）</span></td><td>${perm.group?'<span style="color:var(--ok)">✓ 已开通</span>':`<span style="color:var(--err)">✗ 未开通</span> <button class="btn" onclick="openQR('perm')">扫码开通</button>`}</td></tr>
+      <tr><td>以用户身份发消息 <span class="mu">（本人身份发送需要）</span></td><td><span style="color:var(--err)">✗ 未开通</span> <button class="btn" onclick="openQR('perm')">扫码开通</button></td></tr>
+    </table><button class="btn" style="margin-top:8px" onclick="perm.group=true;renderDetail();toast('已重新检查')">重新检查</button></div>`:''}
+    <div class="field"><label>谁能触发</label>
+      ${['仅我本人','指定人员','指定群的所有人','所有能看到 Bot 的人'].map((x,i)=>`<div class="opt ${i===1?'on':''}"><input type="radio" ${i===1?'checked':''} style="width:auto"><div>${x}${i===1?'<div class="mu" style="margin-top:4px">夜空、张三、李四　＋ 从最近会话添加</div>':''}</div></div>`).join('')}</div>
+    <div class="row field"><button class="sw on" onclick="this.classList.toggle('on')"></button>群里必须 @Bot 才响应</div>
+    <div class="field"><label>无权限时</label><select><option>静默忽略</option><option>回复：抱歉，你没有使用这个助手的权限</option></select></div>
+    <div class="row"><div class="field" style="flex:1"><label>频率限制（条/分钟/会话）</label><input value="10"></div><div class="field" style="flex:1"><label>Agent 忙时新消息</label><select><option>排队</option><option>打断当前回复</option></select></div></div>`,
+  '会话':()=>`<table><tr><th>会话</th><th>Agent</th><th>最近</th><th></th></tr>
+    ${[['👥 产品群','后端 Agent','2 分钟前'],['👤 夜空','后端 Agent','12 分钟前'],['👥 测试群','QA Agent（覆盖）','28 分钟前']].map(r=>`<tr><td>${r[0]}</td><td><a style="color:var(--ac)" href="#" onclick="toast('在 Paseo 中打开该 Agent');return false">${r[1]}</a></td><td class="mu">${r[2]}</td><td><button class="btn" onclick="confirm('确定重建该会话的 Agent？旧 Agent 会归档。')&&toast('已重建')">重建</button></td></tr>`).join('')}</table>`,
+  '日志':()=>`<div class="filters"><button class="chip on">全部</button><button class="chip">成功</button><button class="chip">失败</button><button class="chip">已拒绝</button></div>
+    <table><tr><th>时间</th><th>会话 / 发送人</th><th>内容</th><th>状态</th><th>耗时</th></tr>
+    ${LOGS.map((l,i)=>`<tr class="clk" onclick="document.getElementById('lg${i}').hidden^=1"><td class="mu">${l[0]}</td><td>${l[1]}<div class="mu">${l[2]}</div></td><td>${l[3]}<div class="mu">→ ${l[4]}</div></td><td>${badge2(l[5])}</td><td class="mu">${l[6]}</td></tr>
+      <tr id="lg${i}" hidden><td colspan="5"><div class="chain">${l[5]==='deny'?'收到 0ms → <span class="f">权限：发送人不在允许名单，已静默忽略</span>':l[5]==='err'?'收到 0ms → 权限 ✓ → 路由：后端 Agent → 已发送 120ms → <span class="f">超时 600s，未收到回合结束；已回复失败说明</span>':'收到 0ms → 权限 ✓ → 路由：'+l[4]+' → 已发送 110ms → 回合结束 '+l[6]+' → 已回复（卡片更新）'}</div></td></tr>`).join('')}</table>`,
+  '设置':(b,t)=>`
+    <div class="field"><label>名称</label><input value="${b.name}"></div>
+    ${t.need.map(n=>`<div class="field"><label>${n}</label><div class="row"><input value="${b.cred}" disabled><button class="btn" onclick="toast('替换后会自动测试连接')">替换</button></div></div>`).join('')}
+    <div class="row field"><button class="sw on" onclick="this.classList.toggle('on')"></button>流式回复</div><div class="row"><div class="field" style="flex:1"><label>回复格式</label><select><option>卡片</option><option>纯文本</option></select></div><div class="field" style="flex:1"><label>超时（分钟）</label><input value="10"></div></div>
+    <div class="row"><div class="field" style="flex:1"><label>日志保留（天）</label><input value="7"></div><div class="field" style="flex:1"><label>记录内容</label><select><option>摘要（前 200 字）</option><option>完整正文</option><option>不记录正文</option></select></div></div>
+    <div class="box" style="border-color:var(--err)"><h4 style="color:var(--err)">危险区</h4><label class="mu" style="display:flex;gap:6px"><input type="checkbox" style="width:auto">同时归档该 Bot 自动创建的 2 个 Agent</label><button class="btn dan" style="margin-top:8px" onclick="delBot()">删除 Bot</button></div>`,
+};
+function badge2(s){return `<span class="badge"><span class="dot ${LST[s][0]}"></span>${LST[s][1]}</span>`}
+function delBot(){const b=bots.find(x=>x.id===state.sel);if(prompt(`输入「${b.name}」确认删除`)===b.name){bots=bots.filter(x=>x!==b);closeDetail();toast('已删除，凭据已清除')}}
+
+/* 向导 */
+const W={step:0,type:null,tested:null,ack:false};
+const STEPS=['用途','渠道','凭据','路由','权限','确认'];
+function openWizard(t){Object.assign(W,{step:0,type:t||null,tested:null,ack:false,mode:'scan',role:null,caps:[]});$('wiz').classList.add('show');renderWiz()}
+function closeWizard(){$('wiz').classList.remove('show')}
+function wStep(d){
+  let s=W.step+d;
+  if(s>5){const t=TYPES[W.type];bots.unshift({id:'n'+Date.now(),name:$('wName').value||'新 Bot',role:W.role,caps:W.caps,type:W.type,st:'ok',up:'刚刚',owner:'夜空',mine:true,route:'固定：后端 Agent',today:0,last:'—',cred:'••••9e1d'});closeWizard();renderList();openDetail(bots[0].id);toast(t.ch==='fs'?'已启用，去飞书私聊它试试':'已启用，去企业微信私聊它试试');return}
+  if(s<0)return;W.step=s;renderWiz();
+}
+function renderWiz(){
+  $('steps').innerHTML=STEPS.map((x,i)=>`<span class="${i<=W.step?'done':''}">${i+1} ${x}</span>`).join('');
+  $('stepMini').textContent=`${W.step+1}/6 ${STEPS[W.step]}`;
+  $('wPrev').style.visibility=W.step?'visible':'hidden';
+  $('wNext').textContent=W.step===5?'创建并启用':'下一步';
+  const t=W.type&&TYPES[W.type];let ok=true,h='';
+  if(W.step===0){ok=!!W.role;h=roleForm(W,true)}
+  if(W.step===1){ok=!!W.type;h=`<div class="types">${Object.entries(TYPES).map(([k,v])=>`<div class="type ${W.type===k?'on':''}" onclick="W.type='${k}';renderWiz()"><div class="ch">${ico(k)}<b>${v.label}</b></div><div class="mu">${v.desc}</div><div class="mu" style="margin-top:6px">需要：${v.need.join('、')}</div></div>`).join('')}</div>`}
+  if(W.step===2&&W.type==='fs-app'&&W.mode!=='manual'){
+    ok=W.tested==='ok';
+    h=`<div class="segc"><button class="on">扫码创建（推荐）</button><button onclick="W.mode='manual';W.tested=null;renderWiz()">已有应用，手填凭据</button></div>
+     ${W.tested==='ok'?`<div class="okbox">✓ 已创建「夜空的助手」（cli_…c3d4），凭据已保存，长连接测试通过</div><div class="warnbox">这是新建的个人机器人应用。要监听群里全部消息、以你的身份发消息，还需管理员开通对应权限，创建后在「权限」页扫码开通。</div>`
+     :`<div style="text-align:center">${qrGrid()}<p>用飞书 App 扫码，确认后自动创建机器人</p><p class="mu">● 等待扫码 · 3:52 后过期</p><button class="btn" onclick="W.tested='ok';renderWiz()">（原型）模拟扫码成功</button></div>`}
+     <div class="note">不用去开放平台手动建应用：飞书会创建一个属于你的机器人应用，插件拿到 App ID / Secret，只保存在这台电脑。</div>`;
+  } else if(W.step===2){
+    const dup=W.type==='fs-app';ok=W.tested==='ok'&&(!dup||W.ack);
+    h=`${W.type==='fs-app'?`<div class="segc"><button onclick="W.mode='scan';W.tested=null;renderWiz()">扫码创建（推荐）</button><button class="on">已有应用，手填凭据</button></div>`:''}<div class="two"><div>${t.need.map((n,i)=>`<div class="field"><label>${n}</label><div class="row"><input ${i===1||n.includes('Secret')?'type="password"':''} placeholder="${n}"></div></div>`).join('')}
+      <button class="btn" onclick="W.tested='ing';renderWiz();setTimeout(()=>{W.tested='ok';renderWiz()},1200)">${W.tested==='ing'?'测试中…':'测试连接'}</button>
+      ${W.tested==='ok'?`<div class="okbox">✓ 连接成功，机器人名称：金运助手</div>`:''}
+      <div class="mu" style="margin-top:8px"><a href="#" style="color:var(--mu)" onclick="W.tested='fail';renderWiz();return false">（原型：模拟失败）</a></div>
+      ${W.tested==='fail'?`<div class="errbox">应用未发布或长连接未开启：去开放平台「事件与回调」选择长连接，并创建版本发布。</div>`:''}
+      ${dup&&W.tested==='ok'?`<div class="warnbox">同一个飞书应用只能在一处长连接，否则消息会随机丢给另一处。请确认它没有被 Team Work 秘书 Bot 或其他程序使用。<label style="display:flex;gap:6px;margin-top:6px;color:var(--fg)"><input type="checkbox" style="width:auto" ${W.ack?'checked':''} onchange="W.ack=this.checked;renderWiz()">我已确认</label></div>`:''}
+      <div class="note">密钥只保存在这台电脑的 daemon 侧，界面上不会再显示原文。</div></div>
+      <div class="box check"><h4>平台侧准备清单</h4>${t.prep.map(p=>`<label><input type="checkbox" style="width:auto">${p}</label>`).join('')}</div></div>`}
+  if(W.step===3)h=TAB['路由']({type:W.type});
+  if(W.step===4)h=TAB['权限']().replace('class="opt on"','class="opt"').replace('<div class="opt ">','<div class="opt on">')+`<div class="note">「仅我本人」需要知道你的飞书身份：<a href="#" style="color:var(--ac)" onclick="openQR('claim');return false">扫码认领</a>（只读取基本信息），或创建后私聊 Bot 发一句话认领。</div>`;
+  if(W.step===5)h=`<div class="field"><label>名称</label><input id="wName" value="${W.tested==='ok'?'金运助手':''}" placeholder="给 Bot 起个名字"></div>
+    <div class="box"><h4>摘要</h4><div class="mu">渠道：${t.label}<br>用途：${W.role?ROLES[W.role].n:''}（${W.caps.map(c=>CAPS[c].n).join('、')||'仅对话'}）<br>凭据：已测试通过<br>路由：固定 · 后端 Agent<br>权限：指定人员（3 人）· 群里需 @</div></div>`;
+  $('wBody').innerHTML=h;$('wNext').disabled=!ok;
+}
+
+/* ===== Bot 角色 ===== */
+const CAPS={
+  chat:{n:'对话问答',d:'交给 Agent 回答',p:'收发消息'},
+  dev:{n:'开发任务',d:'在关联工作区查代码、改代码、跑测试',p:'收发消息',c:'改代码、提交前确认'},
+  doc:{n:'文档知识库',d:'读取指定工作区 / 飞书文档回答',p:'文档只读',miss:true},
+  cal:{n:'日程会议',d:'约会议、找空闲、订会议室',p:'日历读写、会议室',c:'创建 / 修改 / 删除日程前确认',miss:true},
+  rules:{n:'群消息规则',d:'监听群消息并执行规则',p:'获取群组中所有消息',miss:true},
+  issue:{n:'问题跟踪',d:'收集问题、跟进、联系负责人',p:'收发消息、通讯录基本信息',c:'以本人身份发送前确认'},
+  asme:{n:'代我发消息',d:'以你的飞书身份发消息',p:'以用户身份发消息',c:'每条发送前确认',miss:true},
+};
+const ROLES={
+  gen:{n:'通用助手',i:'💬',d:'什么都可以问，交给 Agent 回答',caps:['chat'],intro:'我是通用助手，有问题直接问我。',who:'仅我'},
+  dev:{n:'研发助手',i:'🛠',d:'查代码、改代码、跑测试',caps:['chat','dev'],intro:'金运项目研发助手，可以查代码、跑测试、改 bug。',who:'指定人员'},
+  doc:{n:'文档答疑',i:'📚',d:'只根据文档回答问题',caps:['chat','doc'],intro:'Kinyo 文档答疑，只根据项目文档回答。',who:'全公司'},
+  issue:{n:'项目问题跟踪',i:'📋',d:'收集群里的问题，跟进到关闭',caps:['rules','issue'],intro:'项目问题跟踪助手：记录问题、提醒负责人、发日报。',who:'指定群'},
+  meet:{n:'会议日程助手',i:'📅',d:'约会议、找空闲、订会议室',caps:['chat','cal'],intro:'帮你约会议、找空闲、订会议室；写操作都要你确认。',who:'全公司'},
+  blank:{n:'空白',i:'✎',d:'全部自己配置',caps:[],intro:'',who:'仅我'},
+};
+function pickRole(k){W.role=k;W.caps=[...ROLES[k].caps];renderWiz()}
+function togCap(o,k){const a=o.caps||(o.caps=[...(ROLES[o.role]?.caps||[])]);const i=a.indexOf(k);i<0?a.push(k):a.splice(i,1);o===W?renderWiz():renderDetail()}
+function roleForm(o,wiz){
+  const r=ROLES[o.role];if(!o.caps&&r)o.caps=[...r.caps];
+  const cards=`<div class="types t3">${Object.entries(ROLES).map(([k,v])=>`<div class="type ${o.role===k?'on':''}" onclick="${wiz?`pickRole('${k}')`:`bots.find(x=>x.id==='${o.id}').role='${k}';bots.find(x=>x.id==='${o.id}').caps=[...ROLES['${k}'].caps];renderDetail();renderList()`}"><b>${v.i} ${v.n}</b><div class="mu" style="margin:4px 0">${v.d}</div><div>${v.caps.map(c=>`<span class="tag">${CAPS[c].n}</span>`).join(' ')||'<span class="tag">自定义</span>'}</div></div>`).join('')}</div>`;
+  if(!r)return `<div class="mu" style="margin-bottom:10px">这个 Bot 用来做什么？由你决定。模板只是预填，选完都能改。</div>${cards}`;
+  const who=['仅我','指定人员','指定群','全公司'];
+  return `${wiz?'<div class="mu" style="margin-bottom:10px">这个 Bot 用来做什么？由你决定。模板只是预填，选完都能改。</div>':''}${cards}
+  <div class="ed ed2"><div>
+   <div class="field"><label>一句话介绍（同事看到的）</label><input value="${r.intro}" placeholder="例如：金运项目研发助手，可以查代码、跑测试"></div>
+   <div class="field"><label>角色说明（交给 Agent 的提示）</label><textarea rows="2" placeholder="身份、口吻、边界，例如：只回答金运项目相关问题">${o.role==='blank'?'':'你是'+r.n+'。'+r.d+'。不确定时先问清楚。'}</textarea></div>
+   <div class="field"><label>服务对象</label><span class="idn">${who.map(w=>`<button class="${w===r.who?'on':''}" onclick="[...this.parentNode.children].forEach(x=>x.classList.remove('on'));this.classList.add('on')">${w}</button>`).join('')}</span></div>
+   <div class="field"><label>能力（不选 = 纯对话）</label>${Object.entries(CAPS).map(([k,c])=>{const on=o.caps.includes(k);return `<div class="opt ${on?'on':''}" onclick="togCap(${wiz?'W':`bots.find(x=>x.id==='${o.id}')`},'${k}')"><button class="sw ${on?'on':''}" style="pointer-events:none"></button><div style="flex:1"><b>${c.n}</b> <span class="mu">${c.d}</span><div class="mu">飞书权限：${c.p}${on&&c.miss?' <span style="color:var(--warn)">· 需开通</span>':''}</div>${on&&c.c?`<label class="mu" style="display:flex;gap:6px;margin-top:4px" onclick="event.stopPropagation()"><input type="checkbox" checked style="width:auto">${c.c}</label>`:''}</div></div>`}).join('')}</div>
+   ${o.caps.some(k=>CAPS[k].miss)?`<div class="warnbox">已选能力中有飞书权限未开通，${wiz?'创建后':'保存后'}可在「权限」页扫码开通。</div>`:''}
+  </div><div>
+   <div class="seg"><h4>同事看到的样子</h4><div class="box" style="font-size:12px"><b>${r.i} ${wiz?'新 Bot':o.name}</b><div style="margin:6px 0">${r.intro||'（填写一句话介绍）'}</div><div class="mu">我能做：${o.caps.map(c=>CAPS[c].n).join('、')||'聊天'}<br>发 /help 查看用法</div></div></div>
+   ${wiz?'':'<button class="btn pri" onclick="toast(\'角色已保存，下一条消息起生效\')">保存</button>'}
+  </div></div>`;
+}
+
+/* ===== 一级导航 ===== */
+const MODS={bot:[['bots','Bot 列表'],['rules','规则'],['issues','问题跟踪']],dm:[['account','私信账号'],['scope','开启范围'],['outbox','发件箱'],['sent','发件记录']]};
+let view='bots';
+const modOf=v=>MODS.bot.some(x=>x[0]===v)?'bot':'dm';
+function go(v){view=v;if(v==='sent')obTab='发件记录';else if(v==='outbox'&&obTab==='发件记录')obTab='待确认';closeDetail();renderNav()}
+function renderNav(){
+  const m=modOf(view);
+  $('mods').innerHTML=`<button class="${m==='bot'?'on':''}" onclick="go('bots')">Bot</button><button class="${m==='dm'?'on':''}" onclick="go('account')">私信${OUT.length?`<span class="num">${OUT.length}</span>`:''}</button>`;
+  $('summary').style.display=view==='bots'?'':'none';
+  $('nav').innerHTML=MODS[m].map(([k,l])=>`<button class="${view===k?'on':''}" onclick="go('${k}')">${l}${k==='outbox'&&OUT.length?`<span class="num">${OUT.length}</span>`:''}</button>`).join('');
+  $('sideOut').textContent=OUT.length;
+  $('v-bots').style.display=view==='bots'?'':'none';
+  $('topAct').innerHTML={bots:`<button class="btn pri" onclick="openWizard()">＋ 添加 Bot</button>`,rules:`<button class="btn pri" onclick="editRule(null)">＋ 新建规则</button>`,issues:`<button class="btn" onclick="projSettings()">项目设置</button> <button class="btn pri" onclick="toast('新建问题：标题、端、优先级、负责人')">＋ 新建问题</button>`,account:`<button class="btn pri" onclick="toast('用飞书 App 扫码授权你本人的账号')">扫码授权飞书账号</button>`,scope:`<button class="btn" onclick="toast('在会话里输入 /私信 开启')">如何开启</button>`}[view]||'';
+  $('v-other').innerHTML=view==='bots'?'':V[view]();
+}
+
+/* ===== 规则 ===== */
+const RULES=[
+  {id:'r1',on:true,name:'线上故障升级',desc:'金运项目群出现「线上 / 崩溃 / 500」→ 以我的身份私信 张三，并在群里回复已通知',st:'ok',idn:'me',hit:2},
+  {id:'r2',on:true,name:'问题收集',desc:'金运项目群消息，AI 判断为 bug 或问题反馈 → 创建问题并指派负责人',st:'ok',idn:'bot',hit:5},
+  {id:'r3',on:true,name:'@我未回复提醒',desc:'每天 18:00，汇总今天 @夜空 但未回复的消息 → 私信我',st:'ok',idn:'bot',hit:1},
+  {id:'r4',on:true,name:'每日问题日报',desc:'工作日 10:00 → 在金运项目群发问题日报',st:'ok',idn:'bot',hit:0},
+  {id:'r5',on:false,name:'需求变更通知',desc:'产品群出现「改需求 / 需求变更」→ 转发给 夜空、王五',st:'dry',idn:'me',hit:3},
+];
+const V={};
+V.rules=()=>`<div class="mu" style="margin-bottom:10px">规则按顺序匹配，拖动排序。新规则默认「试运行」：只记录，不发送。</div>`+RULES.map(r=>`<div class="rule" onclick="editRule('${r.id}')">
+  <button class="sw ${r.on?'on':''}" onclick="event.stopPropagation();this.classList.toggle('on')" aria-label="启用"></button>
+  <div style="flex:1;min-width:0"><div class="name">${r.name} <span class="st ${r.st}">${r.st==='ok'?'正式':'试运行'}</span></div><div class="mu">${r.desc}</div></div>
+  <span title="发送身份">${r.idn==='me'?'👤 本人':'🤖 Bot'}</span><span class="mu" style="white-space:nowrap">今日 ${r.hit}</span></div>`).join('')
+  +`<div class="mu" style="margin-top:14px">模板：<button class="chip">关键词通知我</button> <button class="chip">问题收集</button> <button class="chip">未回复提醒</button> <button class="chip">每日问题日报</button> <button class="chip">线上故障升级</button></div>`;
+let dry=false;
+function editRule(id){
+  const r=RULES.find(x=>x.id===id)||{name:'',idn:'bot'};
+  $('v-other').innerHTML=`<div class="row" style="margin-bottom:12px"><button class="btn" onclick="go('rules')">‹ 规则列表</button><input value="${r.name}" placeholder="规则名称" style="max-width:300px"><span class="sp"></span><button class="btn" onclick="toast('已保存为试运行')">保存为试运行</button><button class="btn pri" onclick="saveRule('${r.idn}')">保存并启用</button></div>
+  <div class="ed"><div>
+   <div class="seg"><h4><em>当</em>触发</h4><div class="line"><select><option>群消息</option><option>私聊消息</option><option>@ 某人</option><option>定时</option><option>问题事件</option></select><select><option>金运 App 项目群</option><option>全部监听群</option></select></div></div>
+   <div class="seg"><h4><em>如果</em>条件 <span class="mu" style="font-weight:400">· <select style="width:auto;padding:2px 6px"><option>任一满足</option><option>全部满足</option></select></span></h4>
+    <div class="line"><select style="flex:0 0 110px"><option>关键词</option></select><input value="线上, 崩溃, 500, 闪退"><button class="btn">✕</button></div>
+    <div class="line"><select style="flex:0 0 110px"><option>AI 判断</option></select><input value="这是一条线上故障或严重 bug 反馈"><button class="btn">✕</button></div>
+    <div class="line"><select style="flex:0 0 110px"><option>时间</option></select><select><option>任何时间</option><option>工作时间内</option></select><button class="btn">✕</button></div>
+    <button class="btn">＋ 条件</button></div>
+   <div class="seg"><h4><em>就</em>动作</h4>
+    <div class="box"><div class="line"><b style="flex:0 0 auto">① 私信</b><select><option>张三（后端负责人）</option><option>{{问题.负责人}}</option></select><span class="idn"><button class="${r.idn==='bot'?'on':''}" onclick="idn(this)">🤖 Bot</button><button class="${r.idn==='me'?'on':''}" onclick="idn(this)">👤 本人</button></span></div>
+     <textarea rows="2">【线上故障】{{发送人}} 在 {{群名}} 反馈：{{消息}}\n原消息：{{消息链接}}</textarea></div>
+    <div class="box"><div class="line"><b style="flex:0 0 auto">② 群内回复</b><span class="sp"></span><span class="idn"><button class="on">🤖 Bot</button><button onclick="idn(this)">👤 本人</button></span></div><textarea rows="1">已通知 @张三 跟进</textarea></div>
+    <div class="box"><div class="line"><b>③ 创建问题</b><select><option>金运 App · 优先级 P0</option></select></div></div>
+    <button class="btn">＋ 动作</button></div>
+   <div class="seg"><h4>执行</h4>
+    <div class="line"><select><option ${r.idn==='me'?'':'selected'}>自动执行</option><option ${r.idn==='me'?'selected':''}>进发件箱等我确认</option></select></div>
+    <div class="row field"><button class="sw" onclick="this.classList.toggle('on')"></button>命中后不再匹配后面的规则</div>
+    <div class="mu">防骚扰：同一人每小时 3 条、每天 10 条；21:00–09:00 和周末进入次日队列（<a href="#" style="color:var(--ac)" onclick="go('account');return false">全局设置</a>）</div></div>
+  </div><div>
+   <div class="seg"><h4>预览</h4><div>当 <b>金运 App 项目群</b> 有消息，且包含「线上/崩溃/500/闪退」或 AI 判断为线上故障时：以${r.idn==='me'?'<b>你本人</b>':' <b>Bot</b> '}身份私信 张三，在群里回复，并创建 P0 问题。</div></div>
+   <div class="seg"><h4>试运行 <span class="mu" style="font-weight:400">· 最近 50 条消息</span></h4><button class="btn" onclick="dry=true;editRule('${id}')">${dry?'重新试运行':'开始试运行'}</button>
+    ${dry?`<div class="mu" style="margin:10px 0">命中 2 条，将发送 4 条消息（未发送）</div>
+     <div class="box"><div class="mu">10:12 · 测试小李</div>线上订单接口返回 500 了<div class="mu" style="margin-top:4px">✓ 关键词「500」 · AI 判断：是（0.94）</div><div class="would"><span class="st dry">未发送</span> 👤→张三：【线上故障】测试小李 在 金运 App 项目群 反馈：线上订单接口返回 500 了…</div></div>
+     <div class="box"><div class="mu">昨天 16:40 · 王五</div>安卓闪退那个已经修了<div class="mu" style="margin-top:4px">✓ 关键词「闪退」 · AI 判断：否（0.12）→ <b>任一满足</b>，仍命中</div><div class="would">提示：可改为「全部满足」避免误报</div></div>`:''}
+   </div></div></div>`;
+}
+function idn(b){[...b.parentNode.children].forEach(x=>x.classList.remove('on'));b.classList.add('on');if(b.textContent.includes('本人')&&!acct.ok)openQR('user')}
+function saveRule(i){if(i==='me'&&!confirm('这条规则会用你的飞书账号给同事发消息。默认每条都进发件箱等你确认。继续启用？'))return;toast('规则已启用');go('rules')}
+
+/* ===== 问题跟踪 ===== */
+const ISS=[
+  {id:'JY-23',t:'订单页 Android 点支付无响应',p:1,s:'处理中',who:'王五',due:'今天 18:00',next:'18:00 再问',src:'测试小李'},
+  {id:'JY-24',t:'线上订单接口偶发 500',p:0,s:'待确认',who:'张三',due:'',next:'15 分钟内响应',over:'超期 20m',src:'测试小李'},
+  {id:'JY-21',t:'登录页 iOS 键盘遮挡输入框',p:2,s:'处理中',who:'李四',due:'明天',next:'明天 10:00 再问',src:'赵六'},
+  {id:'JY-19',t:'admin 后台导出 Excel 乱码',p:2,s:'待验证',who:'张三',due:'',next:'等 赵六 验证',src:'赵六'},
+  {id:'JY-18',t:'鸿蒙端首页白屏',p:1,s:'处理中',who:'王五',due:'昨天',over:'超期 1 天',next:'已提醒 2 次 → 升级 夜空',src:'夜空'},
+  {id:'JY-15',t:'推送文案错别字',p:3,s:'已关闭',who:'李四',src:'夜空'},
+];
+const COLS=['待确认','处理中','待验证','已关闭'];
+let ivMode='board';
+V.issues=()=>`<div class="filters"><select style="width:auto"><option>金运 App（JY）</option><option>Kinyo 手表（KW）</option></select>
+  <button class="chip ${ivMode==='board'?'on':''}" onclick="ivMode='board';renderNav()">看板</button><button class="chip ${ivMode==='list'?'on':''}" onclick="ivMode='list';renderNav()">列表</button>
+  <span style="width:8px"></span><button class="chip">负责人</button><button class="chip">优先级</button><button class="chip">只看超期 2</button></div>`+
+  (ivMode==='board'?`<div class="board">${COLS.map(c=>{const l=ISS.filter(i=>i.s===c);return `<div class="col"><h4>${c} · ${l.length}</h4>${c==='已关闭'?`<div class="mu">本周关闭 ${l.length} 个（已折叠）</div>`:l.map(issCard).join('')}</div>`}).join('')}</div>`
+  :`<table><tr><th>编号</th><th>标题</th><th>状态</th><th>负责人</th><th>截止</th><th>下次跟进</th></tr>${ISS.map(i=>`<tr class="clk" onclick="openIssue('${i.id}')"><td><span class="pb p${i.p}">P${i.p}</span>${i.id}</td><td>${i.t}</td><td>${i.s}</td><td>${i.who}</td><td>${i.over?`<span class="over">${i.over}</span>`:i.due||'—'}</td><td class="mu">${i.next||'—'}</td></tr>`).join('')}</table>`);
+const issCard=i=>`<div class="iss" onclick="openIssue('${i.id}')"><div><span class="pb p${i.p}">P${i.p}</span><span class="mu">${i.id}</span></div><div style="margin:4px 0">${i.t}</div><div class="meta" style="margin-top:4px"><span>👤 ${i.who}</span>${i.over?`<span class="over">${i.over}</span>`:`<span>${i.due||''}</span>`}</div><div class="mu">⏱ ${i.next}</div></div>`;
+function openIssue(id){
+  const i=ISS.find(x=>x.id===id);state.sel=null;
+  $('dIco').className='ico';$('dIco').style.background='var(--s2)';$('dIco').textContent='#';
+  $('dName').textContent=i.t;$('dType').textContent=`${i.id} · 金运 App · Android`;$('dBadge').innerHTML=`<span class="pb p${i.p}">P${i.p}</span>`;
+  $('dActs').innerHTML=`<button class="btn" onclick="toast('已以 Bot 身份私信 ${i.who} 询问进度')">立即提醒</button><button class="btn" onclick="toast('已发给 Jinyun-app/android 的 Agent')">让 Agent 处理</button><button class="btn">关闭问题</button>`;
+  $('tabs').innerHTML='';
+  $('dBody').innerHTML=`<div class="row" style="flex-wrap:wrap;gap:12px;margin-bottom:12px">
+    <div class="field" style="flex:1;min-width:120px"><label>状态</label><select>${['待确认','处理中','待验证','已关闭','需要更多信息'].map(s=>`<option ${s===i.s?'selected':''}>${s}</option>`).join('')}</select></div>
+    <div class="field" style="flex:1;min-width:120px"><label>负责人</label><select><option>${i.who}</option></select></div>
+    <div class="field" style="flex:1;min-width:120px"><label>截止</label><input value="${i.due||''}"></div></div>
+   <div class="field"><label>来源消息 · 金运 App 项目群 · ${i.src}</label><div class="quote">订单页安卓端点支付没反应，iOS 正常，复现机型小米 14 <a href="#" style="color:var(--ac)">在飞书打开</a></div></div>
+   <h4 style="margin:16px 0 10px">跟进时间线</h4><div class="tl">
+    <div class="auto">10:15 · 规则「问题收集」创建问题，AI 判断：Android / P1（置信度 0.88）</div>
+    <div class="auto">10:15 · 🤖 已私信 ${i.who}："${i.id} 订单页 Android 支付无响应，请确认并预计处理时间" <span class="mu">[已接收][需要更多信息][不是我负责]</span></div>
+    <div>10:32 · ${i.who}：今天下午修 → 识别为<b>预计时间 今天 18:00</b>，状态 → 处理中</div>
+    <div class="auto">10:32 · 🤖 群内回复：已记录问题 ${i.id}，负责人 ${i.who}</div>
+    <div class="mu">18:00 · 计划：询问进度（第 1 次，最多 2 次，之后升级 夜空）</div></div>`;
+  $('detail').classList.add('show');
+}
+function projSettings(){
+  $('dIco').className='ico';$('dIco').style.background='var(--s2)';$('dIco').textContent='⚙';
+  $('dName').textContent='项目设置 · 金运 App';$('dType').textContent='编号前缀 JY · 监听：金运 App 项目群';$('dBadge').innerHTML='';$('dActs').innerHTML='';$('tabs').innerHTML='';
+  $('dBody').innerHTML=`<div class="box"><h4 class="row">人员映射<span class="sp"></span><button class="btn" onclick="openQR('invite')">扫码邀请</button></h4><table><tr><th>模块 / 端</th><th>负责人</th><th>备份</th></tr>${[['后端 / 接口','张三','夜空'],['Android','王五','—'],['iOS','李四','—'],['鸿蒙','王五','—'],['admin 后台','张三','—'],['测试','小李 <span class="st dry">扫码加入 · 待确认</span>','—']].map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}</table><div class="mu" style="margin-top:6px">项目负责人（升级对象）：夜空</div></div>
+   <div class="box"><h4>跟进策略</h4><table><tr><th></th><th>首次响应</th><th>询问间隔</th><th>最多提醒</th><th>免打扰</th></tr><tr><td><span class="pb p0">P0</span></td><td>15 分钟</td><td>1 小时</td><td>3 次</td><td>不受限</td></tr><tr><td><span class="pb p1">P1</span></td><td>2 小时</td><td>半天</td><td>2 次</td><td>遵守</td></tr><tr><td><span class="pb p2">P2</span></td><td>1 天</td><td>1 天</td><td>2 次</td><td>遵守</td></tr></table></div>
+   <div class="box"><h4>通知</h4><div class="line"><span style="flex:0 0 110px" class="mu">跟进发送身份</span><span class="idn"><button class="on">🤖 Bot</button><button onclick="idn(this)">👤 本人</button></span></div><div class="line"><span style="flex:0 0 110px" class="mu">日报</span><select><option>工作日 10:00 · 发到项目群</option></select></div><div class="line"><span style="flex:0 0 110px" class="mu">关联工作区</span><select><option>Jinyun-app</option></select></div></div>`;
+  $('detail').classList.add('show');
+}
+
+/* ===== 发件箱 ===== */
+let OUT=[
+  {idn:'me',to:'张三',src:'规则 · 线上故障升级',txt:'【线上故障】测试小李 在 金运 App 项目群 反馈：线上订单接口返回 500 了',at:'立即'},
+  {idn:'me',to:'王五、夜空',src:'规则 · 需求变更通知（试运行补跑）',txt:'[转发] 赵六：首页 banner 改成轮播，下周上线',at:'立即'},
+  {idn:'bot',to:'李四',src:'问题 JY-21',txt:'JY-21 登录页 iOS 键盘遮挡输入框，进度如何？预计什么时候好？',at:'明天 09:00（免打扰）'},
+];
+let obTab='待确认';
+V.sent=()=>V.outbox();
+V.outbox=()=>`<div class="filters">${(view==='sent'?['发件记录']:['待确认','已排队']).map(t=>`<button class="chip ${obTab===t?'on':''}" onclick="obTab='${t}';renderNav()">${t}</button>`).join('')}<span class="sp"></span>${obTab==='待确认'&&OUT.length?`<button class="btn" onclick="OUT=[];renderNav();toast('已全部发送')">全部发送</button>`:''}</div>`+
+ (obTab==='发件记录'?`<table><tr><th>时间</th><th>身份</th><th>接收人</th><th>内容</th><th>来源</th></tr>${[['10:15','🤖','王五','JY-23 订单页 Android 支付无响应，请确认…','问题 JY-23'],['09:02','👤','张三','【线上故障】支付回调超时…','规则 · 线上故障升级（已确认）'],['昨天 18:00','🤖','夜空','今天有 3 条 @你 未回复…','规则 · @我未回复提醒']].map(r=>`<tr><td class="mu">${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td><td class="mu">${r[4]}</td></tr>`).join('')}</table>`
+ :OUT.filter(o=>obTab==='已排队'?o.at.includes('免打扰'):!o.at.includes('免打扰')).map(o=>`<div class="box"><div class="row"><b>${o.idn==='me'?'👤 以本人':'🤖 以 Bot'} → ${o.to}</b><span class="sp"></span><span class="mu">${o.src} · ${o.at}</span></div><textarea rows="2" style="margin:8px 0">${o.txt}</textarea><div class="row"><span class="sp"></span><button class="btn" onclick="OUT.splice(${OUT.indexOf(o)},1);renderNav();toast('已丢弃')">丢弃</button><button class="btn pri" onclick="OUT.splice(${OUT.indexOf(o)},1);renderNav();toast('已发送')">发送</button></div></div>`).join('')||'<div class="empty">没有消息</div>');
+
+/* ===== 私信：开启范围 + 对话示例 ===== */
+const DMS={step:0};
+const chatLines=()=>{const L=[['me','把 docs/PRD.md 发给张三，跟他说这是 0.7 版需求，请今天看完']];
+  if(DMS.step>=1)L.push(['ag',`找到 <b>张三</b>（研发部 · 后端）。准备以<b>【你本人】</b>的飞书身份发送：<div class="box" style="margin:8px 0;padding:8px 10px"><div>📎 PRD.md <span class="mu">86 KB</span></div><div style="margin-top:4px">"张三，这是 0.7 版需求，请今天看完。"</div>${DMS.step===1?'<div class="row" style="margin-top:8px"><button class="btn pri" onclick="DMS.step=2;renderNav()">确认发送</button><button class="btn" onclick="DMS.step=0;renderNav()">取消</button></div>':''}</div>回复「确认」发送，或告诉我要改什么。`]);
+  if(DMS.step>=2){L.push(['me','确认']);L.push(['ag','已发送给 张三 ✓']);}
+  return L.map(([w,t])=>`<div style="display:flex;justify-content:${w==='me'?'flex-end':'flex-start'};margin-bottom:10px"><div class="bubble" style="max-width:420px;${w==='me'?'background:var(--ac);color:#fff':''}">${t}</div></div>`).join('')};
+V.scope=()=>`<div class="ed"><div>
+  <div class="mu" style="margin-bottom:10px">发私信在对话里完成：在开启了私信的 Paseo 会话里，或在飞书里对你自己的 Bot 说"把 xx 文件发给 xxx"。私信工具只会出现在你自己开启的会话里。</div>
+  <div class="box"><h4>已开启私信的会话</h4><table><tr><th>会话</th><th>工作区</th><th>开启方式</th><th></th></tr>
+   <tr><td>需求整理</td><td class="mu">~/workspace/yekong/ai-bot</td><td>/私信 开启</td><td><button class="btn">关闭</button></td></tr>
+   <tr><td>🤖 金运研发助手 · 私聊</td><td class="mu">Jinyun-app/backend</td><td>Bot 能力「代我发消息」</td><td><button class="btn">关闭</button></td></tr></table>
+   <div class="mu" style="margin-top:6px">在任意会话输入 <b>/私信 开启</b> 即可加入这里。</div></div>
+  <div class="box"><h4>自动开启的工作区</h4><div class="mu">~/workspace/yekong/Jinyun-app</div><button class="btn" style="margin-top:8px">＋ 添加工作区</button></div>
+  <div class="box"><h4>确认规则</h4><div class="opt on"><input type="radio" checked style="width:auto"><div>每条都先确认（推荐）</div></div><div class="opt"><input type="radio" style="width:auto"><div>只有文字、且收件人在常用联系人里时免确认<div class="mu">带文件的始终要确认</div></div></div></div>
+ </div><div><div class="seg"><h4>对话示例 <span class="mu" style="font-weight:400">· Paseo 会话</span></h4>${chatLines()}
+  ${DMS.step===0?'<button class="btn" onclick="DMS.step=1;renderNav()">（原型）Agent 出草稿</button>':DMS.step===2?'<button class="btn" onclick="DMS.step=0;renderNav()">重来</button>':''}</div>
+  <div class="mu">草稿写清四件事：以谁的身份、发给谁、正文、附件。重名时 Agent 会列出候选让你选。私信只以你本人的飞书身份发送。</div></div></div>`;
+
+/* ===== 账号 ===== */
+const acct={ok:true,paused:false};
+V.account=()=>`<div class="mu" style="margin-bottom:10px">私信账号决定对方看到的发送者。只属于你本人，别人看不到、不能用。</div><div class="box" style="max-width:640px"><h4>飞书私信 · 本人 <span class="mu" style="font-weight:400">对方看到：你本人</span></h4>${acct.ok?`<div class="row"><div class="ico" style="background:#7c5cff">夜</div><div><b>夜空</b><div class="mu">已授权 · 范围：以本人身份发消息、读取通讯录 · 令牌自动续期，refresh 到期 2026-12-31</div></div></div>
+  <div class="row" style="margin-top:12px"><button class="sw ${acct.paused?'on':''}" onclick="acct.paused=!acct.paused;renderNav();toast(acct.paused?'已暂停：本人身份消息全部进发件箱':'已恢复')"></button>暂停个人账号发送</div>
+  <div class="row" style="margin-top:12px"><button class="btn" onclick="openQR('user',true)">追加权限</button><button class="btn" onclick="openQR('user')">扫码续期</button><button class="btn dan" onclick="acct.ok=false;renderNav();toast('已撤销授权并删除令牌')">撤销授权</button><span class="mu">只有你本人的规则和 Agent 能用这个账号。</span></div>`
+  :`<p class="mu">授权后，规则和你的 Agent 可以用你的飞书身份给同事发消息。默认每条都要你在发件箱确认。</p><button class="btn pri" onclick="openQR('user')">扫码授权我的飞书账号</button><div class="warnbox">如果当前应用不支持以本人身份发消息，将改为 Bot 代发，并在消息末尾注明"代 夜空 发送"。</div>`}</div>
+ <div class="box" style="max-width:640px"><h4>防骚扰（全局）</h4><div class="row"><div class="field" style="flex:1"><label>同一人每小时最多</label><input value="3"></div><div class="field" style="flex:1"><label>每天最多</label><input value="10"></div></div>
+  <div class="row"><div class="field" style="flex:1"><label>免打扰时段</label><input value="21:00 – 09:00"></div><div class="field" style="flex:1"><label>周末</label><select><option>不发私信（进入周一队列）</option><option>照常</option></select></div></div>
+  <div class="field"><label>自动发送签名</label><input value="— 自动提醒"></div></div>
+ <div class="box" style="max-width:640px"><h4>监听群</h4><table><tr><th>群</th><th>Bot</th><th>权限</th><th>缓存</th></tr><tr><td>金运 App 项目群</td><td>金运研发助手</td><td style="color:var(--ok)">✓ 群全部消息</td><td>3 天</td></tr><tr><td>产品群</td><td>金运研发助手</td><td style="color:var(--warn)">仅 @ 消息（未审批）</td><td>3 天</td></tr></table></div>`;
+
+
+/* ===== 扫码授权 ===== */
+const perm={group:false};
+function qrGrid(exp){let h='';const f=(r,c,o)=>{const y=r-o[0],x=c-o[1];return y>=0&&y<7&&x>=0&&x<7&&(y==0||y==6||x==0||x==6||(y>=2&&y<=4&&x>=2&&x<=4))};
+  for(let r=0;r<25;r++)for(let c=0;c<25;c++){const inF=[[0,0],[0,18],[18,0]].some(o=>r-o[0]>=-1&&r-o[0]<8&&c-o[1]>=-1&&c-o[1]<8);const on=inF?[[0,0],[0,18],[18,0]].some(o=>f(r,c,o)):((r*7+c*13+r*c)%5<2);h+=on?'<i></i>':'<span></span>'}
+  return `<div class="qr ${exp?'exp':''}">${h}${exp?'<div class="qrexp" onclick="Q.exp=false;renderQR()">已过期，点击刷新</div>':''}</div>`}
+const QK={
+  user:{t:'扫码授权我的飞书账号',perms:['读取你的基本信息','以你的身份发消息'],ok:()=>{acct.ok=true;renderNav()},done:'授权成功：夜空'},
+  claim:{t:'扫码认领本人身份',perms:['读取你的基本信息（不包括发消息）'],ok:()=>{},done:'已认领：夜空'},
+  perm:{t:'扫码开通应用权限',perms:['获取群组中所有消息 im:message.group_msg','以用户身份发送消息 im:message.send_as_user'],ok:()=>{},done:'已打开权限申请页'},
+  invite:{t:'邀请同事加入 金运 App',perms:['读取对方的基本信息（姓名、头像）'],ok:()=>{},done:'小李 已加入，待你确认'},
+};
+const Q={k:null,exp:false,st:'wait',add:false,mis:false};
+function openQR(k,add){Object.assign(Q,{k,add:!!add,exp:false,st:'wait',mis:false});$('qrMask').classList.add('show');renderQR()}
+function closeQR(){$('qrMask').classList.remove('show')}
+function renderQR(){const q=QK[Q.k];
+  $('qrBody').innerHTML=`<div class="row" style="margin-bottom:12px"><b>${q.t}</b><span class="sp"></span><button class="btn" onclick="closeQR()" aria-label="关闭">✕</button></div>
+  ${Q.st==='ok'?`<div class="okbox" style="text-align:center;padding:24px">✓ ${q.done}</div>`
+   :Q.mis?`<div class="warnbox">扫码账号是 <b>张三</b>，与当前使用人 夜空 已认领的身份不一致。<div class="row" style="margin-top:8px"><button class="btn" onclick="Q.mis=false;renderQR()">重新扫码</button><button class="btn" onclick="Q.mis=false;Q.st='ok';renderQR()">仍然保存</button></div></div>`
+   :`<div style="text-align:center">${qrGrid(Q.exp)}<p style="margin:12px 0 4px">请用飞书 App 扫码${Q.k==='perm'?'，在开放平台提交权限申请':''}</p>
+     <div class="mu">${Q.exp?'<span class="badge"><span class="dot d-off"></span>已过期</span>':'<span class="badge"><span class="dot d-conn"></span>等待扫码</span> · 3:52 后过期'}</div></div>`}
+  <div class="box" style="margin-top:14px"><h4>${Q.k==='perm'?'需要开通':'将授予'}</h4>${q.perms.map((p,i)=>`<div class="mu">· ${p}${Q.add&&i===1?' <span class="st dry">新</span>':''}</div>`).join('')}
+   ${Q.k==='perm'?'<div class="mu" style="margin-top:6px">需要应用管理员审批，开通后要重新发布版本。</div>':''}</div>
+  ${Q.k==='invite'?'<div class="mu">有效期 24 小时 · 已加入 3/20 · <a href="#" style="color:var(--ac)">保存图片</a> · <a href="#" style="color:var(--ac)">发到项目群</a> · <a href="#" style="color:var(--err)">作废</a></div>':'<div class="mu">⚠ 二维码等同登录凭证，请勿截图转发</div>'}
+  ${Q.st!=='ok'?`<div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn" onclick="Q.exp=false;renderQR()">刷新</button>${Q.k==='perm'?'<button class="btn">复制链接</button>':''}<span class="sp"></span>
+   <span class="mu">原型：</span><button class="btn" onclick="Q.exp=true;renderQR()">过期</button>${Q.k==='user'?'<button class="btn" onclick="Q.mis=true;renderQR()">账号不一致</button>':''}<button class="btn pri" onclick="Q.st='ok';renderQR();QK[Q.k].ok();setTimeout(closeQR,1500)">模拟扫码成功</button></div>`:''}`;
+}
+
+renderNav();renderList();
+</script>
+</body>
+</html>
