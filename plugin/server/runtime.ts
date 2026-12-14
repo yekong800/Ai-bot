@@ -6,7 +6,7 @@ import type { ChannelConnection, ChannelHooks, InboundMessage, ReplyHandle } fro
 import { describeError } from "./channels/types";
 import { WeComConnection } from "./channels/wecom";
 import { setTurnSender } from "./dm/senders";
-import { Dedupe, FIXED_KEY, RateLimiter, chatKeyOf, checkAccess, parseCommand } from "./policy";
+import { BUDDY_KEY, Dedupe, FIXED_KEY, RateLimiter, chatKeyOf, checkAccess, parseCommand } from "./policy";
 import { helpText, promptFor, readyCapabilities, systemPrompt } from "./prompt";
 import type { Store } from "./store";
 
@@ -79,11 +79,19 @@ export class BotRuntime {
     } catch (error) {
       this.setState("failed", describeError(error));
     }
+    await this.syncName(this.conn.identity().name);
     if (this.bot.channel === "feishu") {
       const creds = { appId: secrets.appId ?? "", appSecret: secrets.appSecret ?? "", domain: this.bot.domain };
       void this.checkHealth(creds);
       this.healthTimer = setInterval(() => void this.checkHealth(creds), HEALTH_EVERY_MS);
     }
+  }
+
+  /** A Feishu bot is named after its app on the open platform; renaming happens there, and follows here. */
+  private async syncName(platformName: string | null | undefined): Promise<void> {
+    if (this.bot.channel !== "feishu" || !platformName || platformName === this.bot.name) return;
+    console.log(`[ai-bot] ${this.bot.name}: renamed to platform name「${platformName}」`);
+    this.bot = await this.deps.store.updateBot(this.bot.id, (b) => ({ ...b, name: platformName })).catch(() => this.bot);
   }
 
   /** Checks the app's permissions and published version; a connected bot can still be unable to receive. */
@@ -97,6 +105,7 @@ export class BotRuntime {
         if (prev) console.log(`[ai-bot] ${this.bot.name}: app version changed ${prev} → ${h.version}`);
         this.bot = await this.deps.store.updateBot(this.bot.id, (b) => ({ ...b, appVersion: h.version! })).catch(() => this.bot);
       }
+      await this.syncName(h.name);
       if (h.missing.length) console.log(`[ai-bot] ${this.bot.name}: missing permissions: ${h.missing.join("、")}`);
       this.status = {
         ...this.status,
@@ -277,8 +286,24 @@ export class BotRuntime {
   }
 
   /** Finds the agent for this chat, creating one in the bot's workspace when needed. */
-  private async ensureAgent(message: InboundMessage): Promise<string> {
-    const key = this.bot.route.mode === "fixed" ? FIXED_KEY : chatKeyOf(message);
+  private ensureAgent(message: InboundMessage): Promise<string> {
+    const fixed = this.bot.route.mode === "fixed";
+    return this.agentFor(
+      fixed ? FIXED_KEY : chatKeyOf(message),
+      { chatId: message.chatId, chatName: fixed ? "全部会话" : message.chatName, chatType: fixed ? "group" : message.chatType },
+      true,
+    );
+  }
+
+  /**
+   * The bot's own session in Buddy: a separate agent with the bot's role, workspace and model, opened in
+   * Buddy's chat window. It never goes through the platform and does not share context with platform chats.
+   */
+  buddyChat(): Promise<string> {
+    return this.agentFor(BUDDY_KEY, { chatId: BUDDY_KEY, chatName: "Buddy 会话", chatType: "p2p" }, false);
+  }
+
+  private async agentFor(key: string, chat: Pick<ChatMapping, "chatId" | "chatName" | "chatType">, countMessage: boolean): Promise<string> {
     const mappings = await this.deps.store.mappings(this.bot.id);
     let mapping = mappings.find((m) => m.chatKey === key);
     if (mapping?.agentId) {
@@ -286,24 +311,15 @@ export class BotRuntime {
       if (!snap || snap.agent.archivedAt) mapping.agentId = null;
     }
     if (!mapping?.agentId) {
-      const chatName = this.bot.route.mode === "fixed" ? "全部会话" : message.chatName;
       const handle = await this.paseo().agents.create({
         config: { provider: this.bot.route.provider, systemPrompt: systemPrompt(this.bot) },
         cwd: this.bot.route.cwd,
-        title: `🤖 ${this.bot.name} · ${chatName}`,
+        title: `🤖 ${this.bot.name} · ${chat.chatName}`,
         labels: { "ai-bot/bot": this.bot.id, "ai-bot/chat": key },
       });
-      mapping = {
-        chatKey: key,
-        chatId: message.chatId,
-        chatName,
-        chatType: this.bot.route.mode === "fixed" ? "group" : message.chatType,
-        agentId: handle.id,
-        lastActive: new Date().toISOString(),
-        count: mapping?.count ?? 0,
-      };
+      mapping = { chatKey: key, ...chat, agentId: handle.id, lastActive: new Date().toISOString(), count: mapping?.count ?? 0 };
     }
-    const next: ChatMapping = { ...mapping, lastActive: new Date().toISOString(), count: mapping.count + 1 };
+    const next: ChatMapping = { ...mapping, lastActive: new Date().toISOString(), count: mapping.count + (countMessage ? 1 : 0) };
     await this.deps.store.saveMappings(this.bot.id, [...mappings.filter((m) => m.chatKey !== key), next]);
     return next.agentId!;
   }

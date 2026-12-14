@@ -54,6 +54,9 @@ export const setBotEnabled = defineRpc({
 
 export const reconnectBot = defineRpc({ name: "bots.reconnect", input: z.object({ id: z.string() }), output: Ok });
 
+/** The bot's own session in Buddy (separate from platform chats); the client opens the returned agent. */
+export const buddyChat = defineRpc({ name: "bots.buddy-chat", input: z.object({ id: z.string() }), output: z.object({ agentId: z.string() }) });
+
 /** Re-check the platform app's permissions and published version now. */
 export const checkBotHealth = defineRpc({ name: "bots.check-health", input: z.object({ id: z.string() }), output: Ok });
 

@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import type { PaseoApi } from "@getpaseo/client";
 import type { Access, Bot, BotDraft, BotStats, BotView, Role, Route } from "../shared/model";
-import { testFeishu } from "./channels/feishu";
+import { botInfo, testFeishu } from "./channels/feishu";
 import type { TestResult } from "./channels/types";
 import { testWeCom } from "./channels/wecom";
 import { BotRuntime } from "./runtime";
@@ -138,11 +138,18 @@ export class BotManager {
     if (!mainKey || !secretKey) throw new Error("凭据不完整");
     await this.assertUniqueCredential(draft.channel, mainKey);
     const route = await this.checkRoute(draft.route);
+    // Feishu bots carry the app's name from the open platform; WeCom does not expose one, so it is typed in.
+    const name =
+      draft.channel === "feishu"
+        ? await botInfo({ appId: credentials.appId!, appSecret: credentials.appSecret!, domain })
+            .then((i) => i.name)
+            .catch(() => draft.name.trim())
+        : draft.name.trim();
 
     const now = new Date().toISOString();
     const bot: Bot = {
       id: randomUUID(),
-      name: draft.name.trim(),
+      name,
       owner: draft.owner.trim(),
       ownerPlatformId,
       channel: draft.channel,
@@ -165,7 +172,8 @@ export class BotManager {
 
   async update(id: string, patch: { name?: string; owner?: string; role?: Role; route?: Route; access?: Access }) {
     const route = patch.route ? await this.checkRoute(patch.route) : undefined;
-    const bot = await this.store.updateBot(id, (b) => ({ ...b, ...patch, ...(route ? { route } : {}) }));
+    // A Feishu bot's name is its app name; it is changed on the open platform, not here.
+    const bot = await this.store.updateBot(id, (b) => ({ ...b, ...patch, ...(b.channel === "feishu" ? { name: b.name } : {}), ...(route ? { route } : {}) }));
     // Role and route changes apply to new messages; connection settings are unchanged.
     this.runtimeFor(bot);
     return { ok: true as const };
@@ -175,6 +183,14 @@ export class BotManager {
     const bot = await this.store.updateBot(id, (b) => ({ ...b, enabled }));
     await this.runtimeFor(bot).start();
     return { ok: true as const };
+  }
+
+  /** Opens (or creates) the bot's own chat session in Buddy; returns its agent id. */
+  async buddyChat(id: string): Promise<{ agentId: string }> {
+    const bot = (await this.store.bots()).find((b) => b.id === id);
+    if (!bot) throw new Error("Bot 不存在");
+    if (!this.paseoApi) throw new Error("插件还没有连上 Paseo，请稍后再试");
+    return { agentId: await this.runtimeFor(bot).buddyChat() };
   }
 
   async reconnect(id: string) {

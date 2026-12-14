@@ -4,16 +4,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { AUDIENCE_LABEL, CAPABILITIES, CHANNELS, ROLE_TEMPLATES, type Access, type BotView, type Role, type Route } from "../shared/model";
-import { checkBotHealth, getBot, listBots, reconnectBot, removeBot, replaceCredentials, resetChat, setBotEnabled, updateBot } from "../shared/rpc";
+import { buddyChat, checkBotHealth, getBot, listBots, reconnectBot, removeBot, replaceCredentials, resetChat, setBotEnabled, updateBot } from "../shared/rpc";
 import { AccessEditor, RoleEditor, RouteEditor } from "./editors";
 import { DmModule } from "./dm";
-import { Btn, ChannelMark, Field, Notice, PermissionFix, Section, Segmented, StateBadge, Toggle, UiContext, clock, stateTone, timeAgo, useStyles } from "./ui";
+import { Btn, ChannelMark, Field, Notice, PermissionFix, Section, Segmented, StateBadge, Toggle, UiContext, clock, stateTone, timeAgo, useStyles, useUi } from "./ui";
 import { VersionChip, VersionPanel } from "./version";
 import { Wizard, type AddSource } from "./wizard";
 
-export function BotsScreen({ theme, layout }: PluginScreenProps) {
+export function BotsScreen({ theme, layout, navigation }: PluginScreenProps) {
+  const openAgent = navigation ? (agentId: string) => navigation.openAgent({ agentId }) : undefined;
   return (
-    <UiContext.Provider value={{ theme, compact: layout.compact }}>
+    <UiContext.Provider value={{ theme, compact: layout.compact, openAgent }}>
       <Shell />
     </UiContext.Provider>
   );
@@ -25,6 +26,9 @@ function useBots() {
 }
 
 type Module = "bot" | "dm" | "version";
+
+/** Mapping key of a bot's own Buddy chat (server/policy.ts BUDDY_KEY). */
+const BUDDY_CHAT = "buddy";
 
 /** Two modules: Bot (robots that listen and answer) and 私信 (direct messages sent as you); the version pill opens 版本与更新. */
 function Shell() {
@@ -177,6 +181,15 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
   const reconnect = useRpc(reconnectBot);
   const toggle = useMutation({ mutationFn: (enabled: boolean) => enable({ id, enabled }), onSettled: refresh });
   const retry = useMutation({ mutationFn: () => reconnect({ id }), onSettled: refresh });
+  const { openAgent } = useUi();
+  const openChat = useRpc(buddyChat);
+  const chat = useMutation({
+    mutationFn: () => openChat({ id }),
+    onSuccess: ({ agentId }) => {
+      openAgent?.(agentId);
+      void refresh();
+    },
+  });
 
   if (q.error) return <Notice tone="danger">{(q.error as Error).message}</Notice>;
   if (!q.data) return <Text style={[s.muted, { padding: 20 }]}>加载中…</Text>;
@@ -197,10 +210,12 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
           <StateBadge state={bot.status.state} retries={bot.status.retries} />
         </View>
         <View style={s.wrap}>
+          {openAgent ? <Btn label="在 Buddy 中聊天" kind="primary" icon="MessageCircle" small busy={chat.isPending} onPress={() => chat.mutate()} /> : null}
           <Btn label={bot.enabled ? "停用" : "启用"} small busy={toggle.isPending} onPress={() => toggle.mutate(!bot.enabled)} />
           {bot.enabled ? <Btn label="重连" small busy={retry.isPending} onPress={() => retry.mutate()} /> : null}
           {!s.compact ? <Btn label="关闭" small onPress={onBack} /> : null}
         </View>
+        {chat.error ? <Notice tone="danger">{(chat.error as Error).message}</Notice> : null}
       </View>
       <ScrollView horizontal style={{ flexGrow: 0, borderBottomWidth: 1, borderColor: s.c.border }} contentContainerStyle={{ paddingHorizontal: 8 }}>
         {TABS.map((t) => (
@@ -378,6 +393,7 @@ function ChatsTab({ bot, chats }: { bot: BotView; chats: { chatKey: string; chat
   const save = useSave(bot.id);
   const qc = useQueryClient();
   const rebuild = useMutation({ mutationFn: (chatKey: string) => reset({ id: bot.id, chatKey }), onSettled: () => qc.invalidateQueries({ queryKey: ["ai-bot"] }) });
+  const { openAgent } = useUi();
   const allowChat = (c: { chatId: string; chatName: string }) =>
     save.mutate({ access: { ...bot.access, chats: [...bot.access.chats.filter((x) => x.id !== c.chatId), { id: c.chatId, name: c.chatName }] } });
   if (chats.length === 0) return <Text style={s.muted}>还没有会话。有人给机器人发消息后，这里会列出每个会话和它的 Agent。</Text>;
@@ -390,9 +406,12 @@ function ChatsTab({ bot, chats }: { bot: BotView; chats: { chatKey: string; chat
             <Text style={s.muted}>{timeAgo(c.lastActive)}</Text>
           </View>
           <Text style={s.muted}>
-            {c.count} 条消息 · {c.agentId ? `Agent ${c.agentId.slice(0, 8)}` : "下一条消息时新建 Agent"}
+            {c.chatKey === BUDDY_CHAT
+              ? `在 Buddy 里和这个 Bot 对话，不经过${CHANNELS[bot.channel].label}，与平台上的对话互不影响 · ${c.agentId ? `Agent ${c.agentId.slice(0, 8)}` : "下次点「在 Buddy 中聊天」时新建"}`
+              : `${c.count} 条消息 · ${c.agentId ? `Agent ${c.agentId.slice(0, 8)}` : "下一条消息时新建 Agent"}`}
           </Text>
           <View style={s.wrap}>
+            {c.chatKey === BUDDY_CHAT && c.agentId && openAgent ? <Btn label="在 Buddy 中打开" small onPress={() => openAgent(c.agentId!)} /> : null}
             {c.agentId ? <Btn label="重建 Agent" small busy={rebuild.isPending} onPress={() => rebuild.mutate(c.chatKey)} /> : null}
             {c.chatType === "group" && bot.access.audience === "chats" && !bot.access.chats.some((x) => x.id === c.chatId) ? (
               <Btn label="允许这个群" small onPress={() => allowChat(c)} />
@@ -456,6 +475,7 @@ function LogsTab({ logs }: { logs: { id: string; at: string; chatName: string; s
 function SettingsTab({ bot, onRemoved }: { bot: BotView; onRemoved: () => void }) {
   const s = useStyles();
   const save = useSave(bot.id);
+  const feishu = bot.channel === "feishu";
   const [name, setName] = useState(bot.name);
   const [owner, setOwner] = useState(bot.owner);
   const [creds, setCreds] = useState<Record<string, string>>({});
@@ -469,9 +489,23 @@ function SettingsTab({ bot, onRemoved }: { bot: BotView; onRemoved: () => void }
   const doRemove = useMutation({ mutationFn: () => remove({ id: bot.id, archiveAgents: archive }), onSuccess: () => { onRemoved(); void qc.invalidateQueries({ queryKey: ["ai-bot"] }); } });
   return (
     <>
-      <Field label="名称" value={name} onChange={setName} />
+      {feishu ? (
+        <View style={{ gap: 2 }}>
+          <Text style={s.label}>名称</Text>
+          <Text style={s.body}>{bot.name}</Text>
+          <Text style={s.muted}>取自飞书应用名称，与飞书里显示的一致。要改名，请在飞书开放平台修改应用名称并发布版本，这里会自动同步。</Text>
+        </View>
+      ) : (
+        <Field label="名称" value={name} onChange={setName} hint="企业微信不提供机器人名称，请与企业微信后台里的名称保持一致。" />
+      )}
       <Field label="归属人" value={owner} onChange={setOwner} />
-      <Btn label="保存" kind="primary" disabled={name === bot.name && owner === bot.owner} busy={save.isPending} onPress={() => save.mutate({ name, owner })} />
+      <Btn
+        label="保存"
+        kind="primary"
+        disabled={(feishu || name === bot.name) && owner === bot.owner}
+        busy={save.isPending}
+        onPress={() => save.mutate(feishu ? { owner } : { name, owner })}
+      />
       <Section
         title="凭据"
         right={

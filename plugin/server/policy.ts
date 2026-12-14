@@ -73,3 +73,5 @@ export function chatKeyOf(message: InboundMessage): string {
 }
 
 export const FIXED_KEY = "__fixed__";
+/** Mapping key of the bot's own chat in Buddy (not a platform chat). */
+export const BUDDY_KEY = "buddy";

@@ -268,6 +268,8 @@ export interface FeishuHealth {
   version: string | null;
   /** How many versions this app has published; more than one means it existed before. */
   versionCount: number;
+  /** The app's name on the open platform; the bot's name follows it. */
+  name: string | null;
 }
 
 /**
@@ -287,9 +289,13 @@ export async function checkFeishuApp(creds: FeishuCredentials): Promise<FeishuHe
   const missingGroups = NEEDED.filter((n) => !n.anyOf.some((s) => granted.has(s)));
   let version: string | null = null;
   let versionCount = 0;
+  let name: string | null = null;
   try {
-    const app = (await client.request({ method: "GET", url: `/open-apis/application/v6/applications/${creds.appId}?lang=zh_cn` })) as { data?: { app?: { online_version_id?: string } } };
+    const app = (await client.request({ method: "GET", url: `/open-apis/application/v6/applications/${creds.appId}?lang=zh_cn` })) as {
+      data?: { app?: { online_version_id?: string; app_name?: string } };
+    };
     const online = app.data?.app?.online_version_id;
+    name = app.data?.app?.app_name || null;
     const versions = (await client.request({ method: "GET", url: `/open-apis/application/v6/applications/${creds.appId}/app_versions?lang=zh_cn&page_size=10` })) as {
       data?: { items?: { version_id: string; version: string }[] };
     };
@@ -304,6 +310,7 @@ export async function checkFeishuApp(creds: FeishuCredentials): Promise<FeishuHe
     missingScopes: missingGroups.map((g) => g.request),
     version,
     versionCount,
+    name,
   };
 }
 

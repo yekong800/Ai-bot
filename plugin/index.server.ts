@@ -9,6 +9,7 @@ import { Store } from "./server/store";
 import { VersionService } from "./server/version";
 import {
   beginScan,
+  buddyChat,
   checkBotHealth,
   checkDirectory,
   createBot,
@@ -52,6 +53,7 @@ export default function contribute(server: PluginServerContext) {
   server.handle(updateBot, withPaseo(({ id, patch }) => manager.update(id, patch)));
   server.handle(setBotEnabled, withPaseo(({ id, enabled }) => manager.setEnabled(id, enabled)));
   server.handle(reconnectBot, withPaseo(({ id }) => manager.reconnect(id)));
+  server.handle(buddyChat, withPaseo(({ id }) => manager.buddyChat(id)));
   server.handle(checkBotHealth, withPaseo(({ id }) => manager.checkHealth(id)));
   server.handle(removeBot, withPaseo(({ id, archiveAgents }) => manager.remove(id, archiveAgents)));
   server.handle(replaceCredentials, withPaseo(({ id, credentials }) => manager.replaceCredentials(id, credentials)));

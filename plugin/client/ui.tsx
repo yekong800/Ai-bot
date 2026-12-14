@@ -11,6 +11,8 @@ import type { z } from "zod";
 export interface Ui {
   theme: PluginTheme;
   compact: boolean;
+  /** Opens an agent in Buddy's own chat window; absent on hosts without client navigation. */
+  openAgent?: (agentId: string) => void;
 }
 
 export const UiContext = createContext<Ui | null>(null);

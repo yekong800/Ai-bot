@@ -68,12 +68,12 @@ export function Wizard({
     setRole(roleFromTemplate(key));
     setRoute((r) => ({ ...r, mode: t.routeMode }));
     setAccess(defaultAccess(t.audience));
-    if (!name || Object.values(ROLE_TEMPLATES).some((x) => x.label === name)) setName(key === "blank" ? "" : t.label);
   };
 
   const scanned = source === "new" && channel === "feishu";
   const credsOk = scanned ? scanId !== null : tested?.ok === true;
-  const canNext = [template !== null && name.trim().length > 0, channel !== null, credsOk, route.cwd.trim() !== "" && route.provider.includes("/"), true, owner.trim() !== ""][step];
+  // The name comes from the platform (Feishu app name) once credentials check out; WeCom has none, so it is typed in.
+  const canNext = [template !== null, channel !== null, credsOk && name.trim().length > 0, route.cwd.trim() !== "" && route.provider.includes("/"), true, owner.trim() !== ""][step];
 
   const create = useRpc(createBot);
   const submit = useMutation({
@@ -120,7 +120,6 @@ export function Wizard({
             <TemplatePicker value={template} onPick={pickTemplate} />
             {template ? (
               <>
-                <Field label="名称" value={name} onChange={setName} placeholder="给 Bot 起个名字" />
                 <RoleEditor role={role} onChange={setRole} botName={name} />
               </>
             ) : null}
@@ -147,6 +146,7 @@ export function Wizard({
                     setChannel(ch);
                     setTested(null);
                     setCreds({});
+                    setName("");
                   }}
                 />
               </Section>
@@ -162,12 +162,36 @@ export function Wizard({
                 done={scanId}
                 onDone={(id, botName) => {
                   setScanId(id);
-                  if (botName && !name) setName(botName);
+                  setName(botName ?? "");
                 }}
               />
             ) : (
-              <ManualCreds channel={channel} existing={source === "existing"} creds={creds} setCreds={(c) => { setCreds(c); setTested(null); }} tested={tested} setTested={setTested} />
+              <ManualCreds
+                channel={channel}
+                existing={source === "existing"}
+                creds={creds}
+                setCreds={(c) => {
+                  setCreds(c);
+                  setTested(null);
+                }}
+                tested={tested}
+                setTested={(t) => {
+                  setTested(t);
+                  if (channel === "feishu") setName(t?.platformName ?? "");
+                }}
+              />
             )}
+            {credsOk && channel === "feishu" && name ? (
+              <Section title={`名称：${name}`}>
+                <Text style={s.muted}>Bot 名称取自飞书应用名称，与飞书里显示的一致。要改名，请在飞书开放平台修改应用名称并发布版本，这里会自动同步。</Text>
+              </Section>
+            ) : null}
+            {credsOk && channel === "feishu" && !name ? (
+              <Field label="名称" value={name} onChange={setName} hint="这次没有取到飞书应用名称，先填一个；连接成功后会自动改成应用名称。" />
+            ) : null}
+            {credsOk && channel === "wecom" ? (
+              <Field label="名称" value={name} onChange={setName} placeholder="与企业微信后台的机器人名称一致" hint="企业微信不提供机器人名称，请照企业微信后台里的名称填写，保持一致。" />
+            ) : null}
             {channel === "feishu" && scanId === null ? (
               <View style={[s.row, { flexWrap: "wrap" }]}>
                 <Text style={s.muted}>{source === "new" ? "这个机器人已经在开放平台建好了？" : "还没有机器人？"}</Text>
@@ -177,6 +201,7 @@ export function Wizard({
                   onPress={() => {
                     setTested(null);
                     setCreds({});
+                    setName("");
                     onSourceChange(source === "new" ? "existing" : "new");
                   }}
                 />

@@ -153,7 +153,7 @@ function detail(){
   const b=BOTS.find(x=>x.id===S.sel);if(!b)return '';
   return `<div class="detail"><div style="padding:16px;display:flex;flex-direction:column;gap:10px;border-bottom:1px solid var(--bd)">
     <div class="row">${mark(b.ch)}<div><div class="h2">${b.name}</div><div class="mu">${TEMPLATES[b.tpl][0]} · ${b.ch==='fs'?'飞书 · 应用机器人':'企业微信 · 智能机器人'}</div></div>${badge(b.state,b.retries)}</div>
-    <div class="wrap"><button class="btn sm" onclick="toggleBot('${b.id}')">${b.enabled?'停用':'启用'}</button>${b.enabled?`<button class="btn sm" onclick="reconnect('${b.id}')">重连</button>`:''}<button class="btn sm" onclick="S.sel=null;render()">关闭</button></div></div>
+    <div class="wrap"><button class="btn sm pri" onclick="alert('打开 Buddy 会话窗口：🤖 '+'${b.name}'+' · Buddy 会话（带这个 Bot 的角色、工作目录和模型；不经过飞书，不影响飞书里的对话）')">💬 在 Buddy 中聊天</button><button class="btn sm" onclick="toggleBot('${b.id}')">${b.enabled?'停用':'启用'}</button>${b.enabled?`<button class="btn sm" onclick="reconnect('${b.id}')">重连</button>`:''}<button class="btn sm" onclick="S.sel=null;render()">关闭</button></div></div>
    <div class="tabs">${TABS.map(t=>`<button class="tab ${t===S.tab?'on':''}" onclick="S.tab='${t}';render()">${t}</button>`).join('')}</div>
    <div class="col" style="flex:1">${TAB[S.tab](b)}</div></div>`;
 }
@@ -173,7 +173,7 @@ const TAB={
  '会话':b=>(b.route==='fixed'?[['全部会话','6 小时前',23,'Agent 7b59e687']]:[['私聊 · 夜空','2 分钟前',8,'Agent 1a2b3c4d'],['群聊','1 小时前',3,null]]).map(c=>`<div class="card"><div class="row"><span class="h2" style="flex:1">${c[0]}</span><span class="mu">${c[1]}</span></div><div class="mu">${c[2]} 条消息 · ${c[3]||'下一条消息时新建 Agent'}</div><div class="wrap">${c[3]?'<button class="btn sm" onclick="alert(\'已重建：旧 Agent 已归档\')">重建 Agent</button>':''}</div></div>`).join('')+`<div class="mu">重建会归档旧 Agent，下一条消息开始新的对话。在 Paseo 里也能直接打开这些 Agent 查看完整过程。</div>`,
  '日志':b=>`<div class="wrap">${[['all','全部'],['replied','已回复'],['failed','失败'],['denied','已拒绝']].map(([v,l])=>`<button class="btn sm ${S.logFilter===v?'pri':''}" onclick="S.logFilter='${v}';render()">${l}</button>`).join('')}</div>`
    +LOGS.filter(l=>S.logFilter==='all'||l[4]===S.logFilter).map((l,i)=>`<div class="card click" onclick="S.openLog=S.openLog===${i}?null:${i};render()"><div class="row"><span class="mu" style="width:56px">${l[0]}</span><span class="mu" style="flex:1">${l[1]} · ${l[2]}</span>${logStatus(l[4])}<span class="mu">${l[5]}</span></div><div>${l[3]}</div>${S.openLog===i?`<div class="chain">${l[6].map(x=>`<div class="mu">${x}</div>`).join('')}${l[7]?`<div style="color:var(--err);font-size:12px">${l[7]}</div>`:''}</div>`:''}</div>`).join(''),
- '设置':b=>field('名称',b.name)+field('归属人',b.owner)+`<div class="row"><button class="btn pri" disabled>保存</button></div>`
+ '设置':b=>(b.ch==='fs'?`<div class="field"><label>名称</label><div>${b.name}</div><div class="mu">取自飞书应用名称，与飞书里显示的一致。要改名，请在飞书开放平台修改应用名称并发布版本，这里会自动同步。</div></div>`:field('名称',b.name)+'<div class="mu">企业微信不提供机器人名称，请与企业微信后台里的名称保持一致。</div>')+field('归属人',b.owner)+`<div class="row"><button class="btn pri" disabled>保存</button></div>`
    +sec('凭据',`<div>${b.ch==='fs'?'App ID':'Bot ID'}：••••${b.ch==='fs'?'1bd4':'7c2e'}</div><div class="mu">密钥只保存在这台电脑上，不会显示原文。</div>`,`<button class="btn sm" onclick="alert('展开替换表单：填写新凭据 →「测试并替换」')">手填替换</button>`)
    +sec('删除 Bot',`<div class="mu">断开连接，删除配置、凭据和日志。</div>${tog(true,'同时归档这个 Bot 创建的 Agent')}${field(`输入「${b.name}」确认`)}<div class="row"><button class="btn dan" disabled>删除</button></div>`),
 };
@@ -206,20 +206,22 @@ const STEPS=['用途','渠道','凭据','路由','权限','确认'];
 function openWizard(mode){S.adding=true;S.w={step:0,tpl:null,name:'',ch:null,mode,scanned:false,tested:false,owner:'夜空'};render()}
 function wiz(k,v){S.w[k]=v;render()}
 function wizard(){
-  const w=S.w,ok=[w.tpl&&w.name,w.ch,w.ch==='fs'&&w.mode==='scan'?w.scanned:w.tested,true,true,w.owner][w.step];
+  const w=S.w,ok=[w.tpl,w.ch,(w.ch==='fs'&&w.mode==='scan'?w.scanned:w.tested)&&w.name,true,true,w.owner][w.step];
   let h='';
-  if(w.step===0)h=`<div>这个 Bot 用来做什么？由你决定。模板只是预先填好，选完每一项都能改。</div><div class="wrap">${Object.entries(TEMPLATES).map(([k,t])=>`<div class="tpl ${w.tpl===k?'on':''}" onclick="S.w.tpl='${k}';S.w.name=S.w.name||('${k}'==='blank'?'':'${t[0]}');render()"><b>${t[0]}</b><span class="mu">${t[1]}</span><span class="mu" style="font-size:11px">${t[2]}</span></div>`).join('')}</div>${w.tpl?field('名称',w.name,'给 Bot 起个名字')+roleEditor('',w.tpl==='dev'?[0,1]:w.tpl==='docs'?[0,2]:w.tpl==='blank'?[]:[0],w.name):''}`;
+  if(w.step===0)h=`<div>这个 Bot 用来做什么？由你决定。模板只是预先填好，选完每一项都能改。</div><div class="wrap">${Object.entries(TEMPLATES).map(([k,t])=>`<div class="tpl ${w.tpl===k?'on':''}" onclick="S.w.tpl='${k}';render()"><b>${t[0]}</b><span class="mu">${t[1]}</span><span class="mu" style="font-size:11px">${t[2]}</span></div>`).join('')}</div>${w.tpl?roleEditor('',w.tpl==='dev'?[0,1]:w.tpl==='docs'?[0,2]:w.tpl==='blank'?[]:[0],w.name):''}`;
   if(w.step===1)h=`<div class="wrap">${[['fs','飞书 · 应用机器人',w.mode==='scan'?'私聊或群里 @ 它。用飞书扫码即可新建机器人，不用去开放平台手动建应用。':'私聊或群里 @ 它。填写开放平台里已有应用的 App ID / App Secret。'],['wc','企业微信 · 智能机器人',w.mode==='scan'?'API 模式长连接，回复逐字显示。需要先在企业微信管理后台创建智能机器人，再填 Bot ID / Secret。':'API 模式长连接，回复逐字显示。填写已有智能机器人的 Bot ID / Secret。']].map(([k,t,d])=>`<div class="card" style="width:340px"><div class="row" style="flex-wrap:wrap"><span class="h2">${t}</span>${mark(k)}</div><div class="mu">${d}</div><div><button class="btn ${w.ch===k?'pri':''}" onclick="S.w.ch='${k}';S.w.mode='${k==='fs'?'scan':'manual'}';S.w.tested=false;render()">${w.ch===k?'已选择':'选择'}</button></div></div>`).join('')}</div>`;
   if(w.step===2){
     h='';
     if(w.ch==='fs'&&w.mode==='scan') h+=w.scanned?notice('ok','已拿到飞书机器人「夜空的助手」（cli_a1b2…c3d4）。创建后会自动认出你是主人。')+reuseBox()+'<div class="mu">自检通过：应用有收发消息的权限。</div>'
-      :`<div style="text-align:center;display:flex;flex-direction:column;gap:8px">${qr()}<div>用飞书 App 扫码，在手机上选「新建机器人」</div><div class="mu">等待扫码…</div><div><button class="btn sm" onclick="wiz('scanned',true)">（原型）模拟扫码成功</button></div></div>${notice('warn','不要在手机上选「已有机器人」：飞书会按个人智能体模板重新发布它，原来另开的权限和事件订阅会被去掉。要接入已有机器人，请改为「添加已有 Bot」填 App ID / Secret。')}${notice('info','要监听群里全部消息等高级权限，之后还需管理员在开放平台开通。')}`;
+      :`<div style="text-align:center;display:flex;flex-direction:column;gap:8px">${qr()}<div>用飞书 App 扫码，在手机上选「新建机器人」</div><div class="mu">等待扫码…</div><div><button class="btn sm" onclick="S.w.name='夜空的助手';wiz('scanned',true)">（原型）模拟扫码成功</button></div></div>${notice('warn','不要在手机上选「已有机器人」：飞书会按个人智能体模板重新发布它，原来另开的权限和事件订阅会被去掉。要接入已有机器人，请改为「添加已有 Bot」填 App ID / Secret。')}${notice('info','要监听群里全部消息等高级权限，之后还需管理员在开放平台开通。')}`;
     else h+=`<div class="mu">${w.ch==='fs'?'App ID / App Secret 在飞书开放平台 → 你的应用 →「凭证与基础信息」。':'Bot ID / Secret 在企业微信管理后台 → 智能机器人 → API 模式设置。'}</div>`+(w.ch==='fs'?field('App ID')+field('App Secret','','',true):field('Bot ID')+field('Secret','','',true))
-      +`<div class="row"><button class="btn" onclick="wiz('tested',true)">测试连接</button><span class="mu">会建立一次长连接确认能收到消息</span></div>`
+      +`<div class="row"><button class="btn" onclick="if(S.w.ch==='fs')S.w.name='金运助手';wiz('tested',true)">测试连接</button><span class="mu">会建立一次长连接确认能收到消息</span></div>`
       +(w.tested?notice('ok','连接成功：金运助手')+notice('warn',w.ch==='fs'?'同一个飞书应用只能在一处建立长连接，否则消息会被随机分给另一处。请确认这个应用没有被其他程序使用。':'同一个机器人只能有一处长连接，新连接会把旧连接挤掉。请确认它没有被其他程序使用。'):'')
       +(w.ch==='fs'&&w.mode==='manual'?notice('info','已有应用用填凭据的方式接入，不会改动它在开放平台上的权限和版本。同一个应用只能一处在线：如果它正在别处（如 Team Work、其他电脑）收消息，请先在那边停掉。'):'')
       +sec(w.mode==='manual'?'确认这个应用已经配好':'平台侧准备',(w.ch==='fs'?['开放平台创建企业自建应用，添加「机器人」能力','事件与回调：订阅方式选「使用长连接接收事件」','添加事件 im.message.receive_v1','开通权限：接收私聊消息、接收群里 @机器人 的消息、以应用身份发消息','创建版本并发布']:['管理后台创建智能机器人，选择 API 模式','连接方式选「长连接」，复制 Bot ID 和 Secret','把机器人加到目标群，或设置可见范围']).map((p,i)=>`<div class="mu">${i+1}. ${p}</div>`).join(''))
       +'<div class="mu">密钥只保存在这台电脑上（daemon 侧），界面不会再显示原文。</div>';
+    if(w.ch==='fs'&&(w.scanned||w.tested)&&w.name)h+=sec('名称：'+w.name,'<div class="mu">Bot 名称取自飞书应用名称，与飞书里显示的一致。要改名，请在飞书开放平台修改应用名称并发布版本，这里会自动同步。</div>');
+    if(w.ch==='wc'&&w.tested)h+=`<div class="field"><label>名称</label><input value="${esc(w.name)}" placeholder="与企业微信后台的机器人名称一致" oninput="S.w.name=this.value" onchange="render()"><div class="mu">企业微信不提供机器人名称，请照企业微信后台里的名称填写，保持一致。</div></div>`;
     if(w.ch==='fs'&&!w.scanned)h+=`<div class="row" style="flex-wrap:wrap"><span class="mu">${w.mode==='scan'?'这个机器人已经在开放平台建好了？':'还没有机器人？'}</span><button class="btn sm" onclick="setMode('${w.mode==='scan'?'manual':'scan'}')">${w.mode==='scan'?'改为添加已有 Bot（填 App ID / Secret）':'改为扫码创建'}</button></div>`;
   }
   if(w.step===3)h=routeEditor(w.tpl==='docs'?'per_chat':'fixed','~/workspace/my-project','Opus 5.5');

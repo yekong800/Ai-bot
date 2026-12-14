@@ -89,7 +89,7 @@ describe("BotRuntime", () => {
     await rm(dir, { recursive: true, force: true });
   });
 
-  let health = { missing: [] as string[], missingScopes: [] as string[], version: "1.0.6", versionCount: 3 };
+  let health = { missing: [] as string[], missingScopes: [] as string[], version: "1.0.6", versionCount: 3, name: null as string | null };
 
   async function setup(b: Bot) {
     await store.saveBots([b]);
@@ -157,13 +157,13 @@ describe("BotRuntime", () => {
   });
 
   it("health check flags missing permissions and a republished app version", async () => {
-    health = { missing: [], missingScopes: [], version: "1.0.6", versionCount: 3 };
+    health = { missing: [], missingScopes: [], version: "1.0.6", versionCount: 3, name: null };
     const { rt } = await setup(bot({ ownerPlatformId: "ou_me" }));
     await settle();
     expect(rt.status.health?.ok).toBe(true);
     expect((await store.bots())[0]!.appVersion).toBe("1.0.6");
 
-    health = { missing: ["接收单聊消息", "以应用身份发消息"], missingScopes: ["im:message.p2p_msg:readonly", "im:message:send_as_bot"], version: "1.0.8", versionCount: 5 };
+    health = { missing: ["接收单聊消息", "以应用身份发消息"], missingScopes: ["im:message.p2p_msg:readonly", "im:message:send_as_bot"], version: "1.0.8", versionCount: 5, name: null };
     await rt.checkHealth({ appId: "cli_x", appSecret: "s" });
     expect(rt.status.state).toBe("connected");
     expect(rt.status.health?.ok).toBe(false);
@@ -171,6 +171,37 @@ describe("BotRuntime", () => {
     expect(rt.status.health?.fixUrl).toContain("cli_x/auth?q=im%3Amessage.p2p_msg%3Areadonly%2Cim%3Amessage%3Asend_as_bot");
     expect(rt.status.health?.versionChanged).toMatchObject({ from: "1.0.6", to: "1.0.8" });
     expect((await store.bots())[0]!.appVersion).toBe("1.0.8");
+    await rt.stop();
+  });
+
+  it("opens the bot's own Buddy chat as a separate agent and reuses it", async () => {
+    const { rt, conn, created } = await setup(bot({ ownerPlatformId: "ou_me", route: { mode: "fixed", cwd: "/tmp", provider: "claude/claude-opus-5-5" } }));
+    const first = await rt.buddyChat();
+    expect(await rt.buddyChat()).toBe(first);
+    expect(created).toHaveLength(1);
+    expect(created[0]).toMatchObject({ cwd: "/tmp", labels: { "ai-bot/bot": "b1", "ai-bot/chat": "buddy" } });
+    expect(created[0]!.systemPrompt).toContain("研发助手");
+
+    // Platform messages keep their own agent even on a fixed-route bot.
+    conn.hooks.onMessage(msg("m1", "你好"));
+    await settle();
+    expect(created).toHaveLength(2);
+    expect(created[1]!.labels!["ai-bot/chat"]).toBe("__fixed__");
+    const buddy = (await store.mappings("b1")).find((m) => m.chatKey === "buddy");
+    expect(buddy).toMatchObject({ chatName: "Buddy 会话", agentId: first, count: 0 });
+    await rt.stop();
+  });
+
+  it("names a Feishu bot after its platform app, on connect and when the app is renamed", async () => {
+    health = { missing: [], missingScopes: [], version: "1.0.6", versionCount: 3, name: null };
+    const { rt } = await setup(bot({ ownerPlatformId: "ou_me", name: "随便起的名字" }));
+    await settle();
+    expect(rt.bot.name).toBe("测试机器人");
+    expect((await store.bots())[0]!.name).toBe("测试机器人");
+
+    health = { ...health, name: "会议助手" };
+    await rt.checkHealth({ appId: "cli_x", appSecret: "s" });
+    expect((await store.bots())[0]!.name).toBe("会议助手");
     await rt.stop();
   });
 });
