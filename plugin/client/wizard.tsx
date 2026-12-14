@@ -16,18 +16,36 @@ import {
 } from "../shared/model";
 import { beginScan, createBot, pollScan, rescanBot, testCredentials } from "../shared/rpc";
 import { AccessEditor, RoleEditor, RouteEditor, TemplatePicker, useProviders } from "./editors";
-import { Btn, ChannelMark, Field, Notice, PermissionFix, QrCode, ReuseRestore, Segmented, Section, useStyles } from "./ui";
+import { Btn, ChannelMark, Field, Notice, PermissionFix, QrCode, ReuseRestore, Section, useStyles } from "./ui";
 
 const STEPS = ["用途", "渠道", "凭据", "路由", "权限", "确认"];
 
-export function Wizard({ lastOwner, onClose, onCreated }: { lastOwner: string | null; onClose: () => void; onCreated: (id: string) => void }) {
+/**
+ * How the bot's platform app is obtained. "new": Feishu scan creates a fresh app. "existing": an app
+ * already set up on the platform, entered by App ID / Secret. Existing Feishu apps are never scanned:
+ * picking one in the scan makes Feishu republish it from the personal-agent template, dropping scopes.
+ */
+export type AddSource = "new" | "existing";
+
+export function Wizard({
+  source,
+  onSourceChange,
+  lastOwner,
+  onClose,
+  onCreated,
+}: {
+  source: AddSource;
+  onSourceChange: (source: AddSource) => void;
+  lastOwner: string | null;
+  onClose: () => void;
+  onCreated: (id: string) => void;
+}) {
   const s = useStyles();
   const [step, setStep] = useState(0);
   const [template, setTemplate] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [role, setRole] = useState<Role>(roleFromTemplate("blank"));
   const [channel, setChannel] = useState<Channel | null>(null);
-  const [credMode, setCredMode] = useState<"scan" | "manual">("scan");
   const [creds, setCreds] = useState<Record<string, string>>({});
   const [scanId, setScanId] = useState<string | null>(null);
   const [tested, setTested] = useState<{ ok: boolean; platformName: string | null; error: string | null; warning: string | null } | null>(null);
@@ -53,7 +71,7 @@ export function Wizard({ lastOwner, onClose, onCreated }: { lastOwner: string | 
     if (!name || Object.values(ROLE_TEMPLATES).some((x) => x.label === name)) setName(key === "blank" ? "" : t.label);
   };
 
-  const scanned = credMode === "scan" && channel === "feishu";
+  const scanned = source === "new" && channel === "feishu";
   const credsOk = scanned ? scanId !== null : tested?.ok === true;
   const canNext = [template !== null && name.trim().length > 0, channel !== null, credsOk, route.cwd.trim() !== "" && route.provider.includes("/"), true, owner.trim() !== ""][step];
 
@@ -78,7 +96,7 @@ export function Wizard({ lastOwner, onClose, onCreated }: { lastOwner: string | 
   return (
     <View style={s.screen}>
       <View style={[s.row, { padding: s.compact ? 12 : 20, borderBottomWidth: 1, borderColor: s.c.border }]}>
-        <Text style={s.title}>添加 Bot</Text>
+        <Text style={s.title}>{source === "new" ? "创建 Bot" : "添加已有 Bot"}</Text>
         <Text style={s.muted}>
           {step + 1}/{STEPS.length} {STEPS[step]}
         </Text>
@@ -114,7 +132,13 @@ export function Wizard({ lastOwner, onClose, onCreated }: { lastOwner: string | 
             {(Object.keys(CHANNELS) as Channel[]).map((ch) => (
               <Section key={ch} title={CHANNELS[ch].label} right={<ChannelMark channel={ch} />}>
                 <Text style={s.muted}>
-                  {ch === "feishu" ? "私聊或群里 @ 它。支持扫码新建或接入已有机器人，不用去开放平台手动建应用。" : "API 模式长连接，回复逐字显示。需要在企业微信管理后台创建智能机器人。"}
+                  {ch === "feishu"
+                    ? source === "new"
+                      ? "私聊或群里 @ 它。用飞书扫码即可新建机器人，不用去开放平台手动建应用。"
+                      : "私聊或群里 @ 它。填写开放平台里已有应用的 App ID / App Secret。"
+                    : source === "new"
+                      ? "API 模式长连接，回复逐字显示。需要先在企业微信管理后台创建智能机器人，再填 Bot ID / Secret。"
+                      : "API 模式长连接，回复逐字显示。填写已有智能机器人的 Bot ID / Secret。"}
                 </Text>
                 <Btn
                   label={channel === ch ? "已选择" : "选择"}
@@ -123,7 +147,6 @@ export function Wizard({ lastOwner, onClose, onCreated }: { lastOwner: string | 
                     setChannel(ch);
                     setTested(null);
                     setCreds({});
-                    setCredMode(ch === "feishu" ? "scan" : "manual");
                   }}
                 />
               </Section>
@@ -133,19 +156,6 @@ export function Wizard({ lastOwner, onClose, onCreated }: { lastOwner: string | 
 
         {step === 2 && channel ? (
           <>
-            {channel === "feishu" ? (
-              <Segmented
-                value={credMode}
-                onChange={(m) => {
-                  setCredMode(m);
-                  setTested(null);
-                }}
-                options={[
-                  { value: "scan", label: "扫码（新建或选已有，推荐）" },
-                  { value: "manual", label: "手填凭据" },
-                ]}
-              />
-            ) : null}
             {scanned ? (
               <ScanPanel
                 onAttached={onCreated}
@@ -156,8 +166,22 @@ export function Wizard({ lastOwner, onClose, onCreated }: { lastOwner: string | 
                 }}
               />
             ) : (
-              <ManualCreds channel={channel} creds={creds} setCreds={(c) => { setCreds(c); setTested(null); }} tested={tested} setTested={setTested} />
+              <ManualCreds channel={channel} existing={source === "existing"} creds={creds} setCreds={(c) => { setCreds(c); setTested(null); }} tested={tested} setTested={setTested} />
             )}
+            {channel === "feishu" && scanId === null ? (
+              <View style={[s.row, { flexWrap: "wrap" }]}>
+                <Text style={s.muted}>{source === "new" ? "这个机器人已经在开放平台建好了？" : "还没有机器人？"}</Text>
+                <Btn
+                  label={source === "new" ? "改为添加已有 Bot（填 App ID / Secret）" : "改为扫码创建"}
+                  small
+                  onPress={() => {
+                    setTested(null);
+                    setCreds({});
+                    onSourceChange(source === "new" ? "existing" : "new");
+                  }}
+                />
+              </View>
+            ) : null}
           </>
         ) : null}
 
@@ -170,7 +194,7 @@ export function Wizard({ lastOwner, onClose, onCreated }: { lastOwner: string | 
             <Section title="摘要">
               <Text style={s.body}>名称：{name}</Text>
               <Text style={s.body}>用途：{ROLE_TEMPLATES[template ?? "blank"]?.label}（{role.capabilities.map((c) => CAPABILITIES[c].label).join("、") || "未选能力"}）</Text>
-              <Text style={s.body}>渠道：{channel ? CHANNELS[channel].label : ""}{scanned ? " · 扫码接入" : ""}</Text>
+              <Text style={s.body}>渠道：{channel ? CHANNELS[channel].label : ""}{scanned ? " · 扫码创建" : source === "existing" ? " · 已有应用" : ""}</Text>
               <Text style={s.body}>路由：{route.mode === "fixed" ? "一个专用 Agent" : "每个会话一个 Agent"} · {route.cwd} · {route.provider}</Text>
               <Text style={s.body}>谁能使用：{AUDIENCE_LABEL[access.audience]}{access.requireMention ? " · 群里需 @" : ""}</Text>
             </Section>
@@ -192,6 +216,8 @@ export function Wizard({ lastOwner, onClose, onCreated }: { lastOwner: string | 
 
 function ManualCreds(props: {
   channel: Channel;
+  /** Adding an app that is already set up: the platform list becomes a checklist to confirm. */
+  existing: boolean;
   creds: Record<string, string>;
   setCreds: (c: Record<string, string>) => void;
   tested: { ok: boolean; platformName: string | null; error: string | null; warning: string | null } | null;
@@ -204,8 +230,13 @@ function ManualCreds(props: {
     props.channel === "feishu"
       ? ["开放平台创建企业自建应用，添加「机器人」能力", "事件与回调：订阅方式选「使用长连接接收事件」", "添加事件 im.message.receive_v1", "开通权限：接收私聊消息、接收群里 @机器人 的消息、以应用身份发消息", "创建版本并发布"]
       : ["管理后台创建智能机器人，选择 API 模式", "连接方式选「长连接」，复制 Bot ID 和 Secret", "把机器人加到目标群，或设置可见范围"];
+  const where =
+    props.channel === "feishu"
+      ? "App ID / App Secret 在飞书开放平台 → 你的应用 →「凭证与基础信息」。"
+      : "Bot ID / Secret 在企业微信管理后台 → 智能机器人 → API 模式设置。";
   return (
     <View style={{ gap: 12 }}>
+      <Text style={s.muted}>{where}</Text>
       {CHANNELS[props.channel].credFields.map((f) => (
         <Field key={f.key} label={f.label} value={props.creds[f.key] ?? ""} secret={f.secret} onChange={(v) => props.setCreds({ ...props.creds, [f.key]: v })} />
       ))}
@@ -217,7 +248,10 @@ function ManualCreds(props: {
       {props.tested?.warning ? <Notice tone="warning">{props.tested.warning}</Notice> : null}
       {props.tested && !props.tested.ok ? <Notice tone="danger">{props.tested.error ?? "测试未通过"}</Notice> : null}
       {run.error ? <Notice tone="danger">{(run.error as Error).message}</Notice> : null}
-      <Section title="平台侧准备">
+      {props.existing && props.channel === "feishu" ? (
+        <Notice tone="info">已有应用用填凭据的方式接入，不会改动它在开放平台上的权限和版本。同一个应用只能一处在线：如果它正在别处（如 Team Work、其他电脑）收消息，请先在那边停掉。</Notice>
+      ) : null}
+      <Section title={props.existing ? "确认这个应用已经配好" : "平台侧准备"}>
         {prep.map((p, i) => (
           <Text key={p} style={s.muted}>
             {i + 1}. {p}
@@ -230,10 +264,19 @@ function ManualCreds(props: {
 }
 
 /**
- * Feishu scan. Without `attachTo` it feeds bot creation; with `attachTo` it re-attaches that bot.
- * Feishu lets the scanner create a new bot or pick an existing one; both come back the same way.
+ * Feishu scan for 创建 Bot. The scanner should pick「新建机器人」: Feishu still offers existing bots, and
+ * picking one republishes it from the personal-agent template. Existing apps go through 添加已有 Bot.
  */
-export function ScanPanel({ done, onDone, attachTo, onAttached }: { done: string | null; onDone: (sessionId: string, botName: string | null) => void; attachTo?: string; onAttached?: (botId: string) => void }) {
+export function ScanPanel({
+  done,
+  onDone,
+  onAttached,
+}: {
+  done: string | null;
+  onDone: (sessionId: string, botName: string | null) => void;
+  /** The scanned app turned out to be connected as a bot here already, and its credentials were updated. */
+  onAttached?: (botId: string) => void;
+}) {
   const s = useStyles();
   const begin = useRpc(beginScan);
   const poll = useRpc(pollScan);
@@ -259,15 +302,14 @@ export function ScanPanel({ done, onDone, attachTo, onAttached }: { done: string
   useEffect(() => {
     if (st?.state !== "done" || !sid) return;
     onDone(sid, st.platformName);
-    if (attachTo) attach.mutate(attachTo);
   }, [st?.state, sid]);
 
   if (done) {
     const check = st?.check;
-    const other = !attachTo && st?.existingBot ? st.existingBot : null;
+    const other = st?.existingBot ?? null;
     return (
       <View style={{ gap: 10 }}>
-        <Notice tone="success">{`已拿到飞书机器人${st?.platformName ? `「${st.platformName}」` : ""}${st?.appId ? `（${st.appId}）` : ""}。${attachTo ? (attach.isSuccess ? "已重新接入并连接。" : attach.isPending ? "正在重新接入…" : "") : "创建后会自动认出你是主人。"}`}</Notice>
+        <Notice tone="success">{`已拿到飞书机器人${st?.platformName ? `「${st.platformName}」` : ""}${st?.appId ? `（${st.appId}）` : ""}。创建后会自动认出你是主人。`}</Notice>
         {attach.error ? <Notice tone="danger">{(attach.error as Error).message}</Notice> : null}
         {other ? (
           <View style={{ gap: 6 }}>
@@ -277,26 +319,27 @@ export function ScanPanel({ done, onDone, attachTo, onAttached }: { done: string
             </View>
           </View>
         ) : null}
-        {check?.reuse ? <ReuseRestore reuse={check.reuse} /> : check?.reused ? (
-          <Notice tone="warning">{`这是飞书账号下已有的应用（已发布过 ${check.versions} 个版本）。如果它正在别的地方（如 Team Work、其他电脑）使用，那边会受影响；同一个应用只能一处在线。`}</Notice>
+        {check?.reused ? (
+          <Notice tone="warning">手机上选的是已有机器人，不是新建。飞书已按个人智能体模板重新发布了它，下面列出被去掉的权限。以后接入已有机器人，请用「添加已有 Bot」填 App ID / Secret。</Notice>
         ) : null}
+        {check?.reuse ? <ReuseRestore reuse={check.reuse} /> : null}
         {check && check.missing.length ? <PermissionFix missing={check.missing} fixUrl={check.fixUrl} /> : null}
         {check && !check.missing.length ? <Text style={s.muted}>自检通过：应用有收发消息的权限。</Text> : null}
       </View>
     );
   }
-  if (session.error) return <Notice tone="danger">{`${(session.error as Error).message}。可以改用「手填凭据」。`}</Notice>;
+  if (session.error) return <Notice tone="danger">{`${(session.error as Error).message}。机器人已在开放平台建好的话，可以改为「添加已有 Bot」。`}</Notice>;
   if (!session.data) return <Text style={s.muted}>正在获取二维码…</Text>;
   const expired = st?.state === "expired";
   return (
     <View style={{ gap: 10, alignItems: "center" }}>
       <QrCode qr={session.data.qr} dimmed={expired} />
-      <Text style={s.body}>用飞书 App 扫码，在手机上选「新建机器人」或「选已有机器人」</Text>
+      <Text style={s.body}>用飞书 App 扫码，在手机上选「新建机器人」</Text>
       <Text style={s.muted}>
         {expired ? "二维码已过期" : st?.state === "denied" ? "已在手机上拒绝" : st?.state === "error" ? `出错：${st.error}` : "等待扫码…"}
       </Text>
       {expired || st?.state === "denied" || st?.state === "error" ? <Btn label="刷新二维码" onPress={() => setNonce(nonce + 1)} /> : null}
-      <Notice tone="warning">选「已有机器人」时，飞书会按个人智能体模板重新发布它，原来另开的权限和事件订阅可能被去掉。扫码后 ai-bot 会对比发布前后的版本，列出被去掉的权限，并给出一键复制的恢复清单。这个应用如果正在别处（如 Team Work、其他电脑）在线，那边会断开。</Notice>
+      <Notice tone="warning">不要在手机上选「已有机器人」：飞书会按个人智能体模板重新发布它，原来另开的权限和事件订阅会被去掉。要接入已有机器人，请改为「添加已有 Bot」填 App ID / Secret。</Notice>
       <Notice tone="info">要监听群里全部消息等高级权限，之后还需管理员在开放平台开通。</Notice>
     </View>
   );

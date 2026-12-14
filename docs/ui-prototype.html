@@ -143,9 +143,9 @@ function botModule(){
      <div class="row">${mark(b.ch)}<div style="flex:1"><div class="h2">${b.name}</div><div class="mu">${t[0]} · ${b.ch==='fs'?'飞书 · 应用机器人':'企业微信 · 智能机器人'} · ${b.owner}</div></div>${badge(b.state,b.retries)}</div>
      <div>${b.intro}</div>${failing&&b.err?`<div style="color:var(--err);font-size:12px">⚠ ${b.err}</div>`:''}${noPerm?`<div style="color:var(--err);font-size:12px">⚠ 缺少权限：${b.health.missing.join('、')}（收不到 / 发不出消息）</div>`:''}
      <div class="row"><span class="mu" style="flex:1">${b.route==='fixed'?'一个专用 Agent':'每个会话一个 Agent'} · ${AUD[b.aud]}${b.linkedDm?` · 私信：${b.linkedDm}`:''}</span><span class="mu">今日 ${b.today} 条 · 最近 ${b.last}</span></div></div>`}).join('')+`<div class="mu">机器人运行在这台电脑的 Paseo 上，电脑睡眠或关机时不在线。</div>`
-   :`<div class="card" style="align-items:center;padding:40px 14px"><div class="h2">把飞书、企业微信的机器人接到 Paseo Agent</div><div class="mu" style="text-align:center">机器人做什么由你决定：研发助手、文档答疑、会议日程……<br>在手机上私聊或 @ 它，Agent 的回复自动回到聊天里，不需要公网地址。</div><button class="btn pri" onclick="openWizard()">＋ 添加 Bot</button></div>`;
+   :`<div class="card" style="align-items:center;padding:40px 14px"><div class="h2">把飞书、企业微信的机器人接到 Paseo Agent</div><div class="mu" style="text-align:center">机器人做什么由你决定：研发助手、文档答疑、会议日程……<br>在手机上私聊或 @ 它，Agent 的回复自动回到聊天里，不需要公网地址。</div><div class="wrap"><button class="btn pri" onclick="openWizard('scan')">＋ 创建 Bot</button><button class="btn" onclick="openWizard('manual')">🔗 添加已有 Bot</button></div><div class="mu" style="text-align:center">还没有机器人：创建（飞书扫码即建好）。已经在开放平台建好、配好权限的：添加已有，填 App ID / Secret。</div></div>`;
   return `<div class="col list ${S.sel?'withd':''}"><div class="page col" style="padding:0">
-    <div class="row"><span class="h2">Bot</span>${list.length?`<span class="mu">${list.length} 个${bad?` · ${bad} 个异常`:''}</span>`:''}<button class="btn sm pri" onclick="openWizard()">＋ 添加 Bot</button></div>${cards}</div></div>
+    <div class="row"><span class="h2">Bot</span>${list.length?`<span class="mu">${list.length} 个${bad?` · ${bad} 个异常`:''}</span>`:''}<button class="btn sm pri" onclick="openWizard('scan')">＋ 创建 Bot</button><button class="btn sm" onclick="openWizard('manual')">🔗 添加已有 Bot</button></div>${cards}</div></div>
    ${S.sel?detail():''}`;
 }
 const TABS=['概览','角色','路由','权限','会话','日志','设置'];
@@ -174,8 +174,7 @@ const TAB={
  '日志':b=>`<div class="wrap">${[['all','全部'],['replied','已回复'],['failed','失败'],['denied','已拒绝']].map(([v,l])=>`<button class="btn sm ${S.logFilter===v?'pri':''}" onclick="S.logFilter='${v}';render()">${l}</button>`).join('')}</div>`
    +LOGS.filter(l=>S.logFilter==='all'||l[4]===S.logFilter).map((l,i)=>`<div class="card click" onclick="S.openLog=S.openLog===${i}?null:${i};render()"><div class="row"><span class="mu" style="width:56px">${l[0]}</span><span class="mu" style="flex:1">${l[1]} · ${l[2]}</span>${logStatus(l[4])}<span class="mu">${l[5]}</span></div><div>${l[3]}</div>${S.openLog===i?`<div class="chain">${l[6].map(x=>`<div class="mu">${x}</div>`).join('')}${l[7]?`<div style="color:var(--err);font-size:12px">${l[7]}</div>`:''}</div>`:''}</div>`).join(''),
  '设置':b=>field('名称',b.name)+field('归属人',b.owner)+`<div class="row"><button class="btn pri" disabled>保存</button></div>`
-   +sec('凭据',`<div>${b.ch==='fs'?'App ID':'Bot ID'}：••••${b.ch==='fs'?'1bd4':'7c2e'}</div><div class="mu">密钥只保存在这台电脑上，不会显示原文。</div>`,`<div class="row">${b.ch==='fs'?`<button class="btn sm" onclick="S.rescan=!S.rescan;render()">扫码重新接入</button>`:''}<button class="btn sm" onclick="alert('展开替换表单：填写新凭据 →「测试并替换」')">手填替换</button></div>`)
-   +(S.rescan&&b.ch==='fs'?sec('扫码重新接入',`<div class="mu">扫码时选「选已有机器人」接回原来的应用，或新建一个替换。角色、工作目录、开放范围和对话都保留。</div>${notice('ok','已拿到飞书机器人「'+b.name+'」。已重新接入并连接。')}${reuseBox()}<div class="row"><button class="btn sm" onclick="S.rescan=false;render()">完成</button></div>`):'')
+   +sec('凭据',`<div>${b.ch==='fs'?'App ID':'Bot ID'}：••••${b.ch==='fs'?'1bd4':'7c2e'}</div><div class="mu">密钥只保存在这台电脑上，不会显示原文。</div>`,`<button class="btn sm" onclick="alert('展开替换表单：填写新凭据 →「测试并替换」')">手填替换</button>`)
    +sec('删除 Bot',`<div class="mu">断开连接，删除配置、凭据和日志。</div>${tog(true,'同时归档这个 Bot 创建的 Agent')}${field(`输入「${b.name}」确认`)}<div class="row"><button class="btn dan" disabled>删除</button></div>`),
 };
 function healthBlock(b){const h=b.health;if(!h)return '';
@@ -204,28 +203,30 @@ function accessEditor(aud){
 
 /* ---------- 添加 Bot 向导 ---------- */
 const STEPS=['用途','渠道','凭据','路由','权限','确认'];
-function openWizard(){S.adding=true;S.w={step:0,tpl:null,name:'',ch:null,mode:'scan',scanned:false,tested:false,owner:'夜空'};render()}
+function openWizard(mode){S.adding=true;S.w={step:0,tpl:null,name:'',ch:null,mode,scanned:false,tested:false,owner:'夜空'};render()}
 function wiz(k,v){S.w[k]=v;render()}
 function wizard(){
   const w=S.w,ok=[w.tpl&&w.name,w.ch,w.ch==='fs'&&w.mode==='scan'?w.scanned:w.tested,true,true,w.owner][w.step];
   let h='';
   if(w.step===0)h=`<div>这个 Bot 用来做什么？由你决定。模板只是预先填好，选完每一项都能改。</div><div class="wrap">${Object.entries(TEMPLATES).map(([k,t])=>`<div class="tpl ${w.tpl===k?'on':''}" onclick="S.w.tpl='${k}';S.w.name=S.w.name||('${k}'==='blank'?'':'${t[0]}');render()"><b>${t[0]}</b><span class="mu">${t[1]}</span><span class="mu" style="font-size:11px">${t[2]}</span></div>`).join('')}</div>${w.tpl?field('名称',w.name,'给 Bot 起个名字')+roleEditor('',w.tpl==='dev'?[0,1]:w.tpl==='docs'?[0,2]:w.tpl==='blank'?[]:[0],w.name):''}`;
-  if(w.step===1)h=`<div class="wrap">${[['fs','飞书 · 应用机器人','私聊或群里 @ 它。支持扫码新建或接入已有机器人，不用去开放平台手动建应用。'],['wc','企业微信 · 智能机器人','API 模式长连接，回复逐字显示。需要在企业微信管理后台创建智能机器人。']].map(([k,t,d])=>`<div class="card" style="width:340px"><div class="row" style="flex-wrap:wrap"><span class="h2">${t}</span>${mark(k)}</div><div class="mu">${d}</div><div><button class="btn ${w.ch===k?'pri':''}" onclick="S.w.ch='${k}';S.w.mode='${k==='fs'?'scan':'manual'}';S.w.tested=false;render()">${w.ch===k?'已选择':'选择'}</button></div></div>`).join('')}</div>`;
+  if(w.step===1)h=`<div class="wrap">${[['fs','飞书 · 应用机器人',w.mode==='scan'?'私聊或群里 @ 它。用飞书扫码即可新建机器人，不用去开放平台手动建应用。':'私聊或群里 @ 它。填写开放平台里已有应用的 App ID / App Secret。'],['wc','企业微信 · 智能机器人',w.mode==='scan'?'API 模式长连接，回复逐字显示。需要先在企业微信管理后台创建智能机器人，再填 Bot ID / Secret。':'API 模式长连接，回复逐字显示。填写已有智能机器人的 Bot ID / Secret。']].map(([k,t,d])=>`<div class="card" style="width:340px"><div class="row" style="flex-wrap:wrap"><span class="h2">${t}</span>${mark(k)}</div><div class="mu">${d}</div><div><button class="btn ${w.ch===k?'pri':''}" onclick="S.w.ch='${k}';S.w.mode='${k==='fs'?'scan':'manual'}';S.w.tested=false;render()">${w.ch===k?'已选择':'选择'}</button></div></div>`).join('')}</div>`;
   if(w.step===2){
-    h=w.ch==='fs'?seg([['scan','扫码（新建或选已有，推荐）'],['manual','手填凭据']],w.mode,'setMode'):'';
+    h='';
     if(w.ch==='fs'&&w.mode==='scan') h+=w.scanned?notice('ok','已拿到飞书机器人「夜空的助手」（cli_a1b2…c3d4）。创建后会自动认出你是主人。')+reuseBox()+'<div class="mu">自检通过：应用有收发消息的权限。</div>'
-      :`<div style="text-align:center;display:flex;flex-direction:column;gap:8px">${qr()}<div>用飞书 App 扫码，在手机上选「新建机器人」或「选已有机器人」</div><div class="mu">等待扫码…</div><div><button class="btn sm" onclick="wiz('scanned',true)">（原型）模拟扫码成功</button></div></div>${notice('warn','选「已有机器人」时，飞书会按个人智能体模板重新发布它，原来另开的权限和事件订阅可能被去掉。扫码后 ai-bot 会对比发布前后的版本，列出被去掉的权限，并给出一键复制的恢复清单。这个应用如果正在别处（如 Team Work、其他电脑）在线，那边会断开。')}${notice('info','要监听群里全部消息等高级权限，之后还需管理员在开放平台开通。')}`;
-    else h+=(w.ch==='fs'?field('App ID')+field('App Secret','','',true):field('Bot ID')+field('Secret','','',true))
+      :`<div style="text-align:center;display:flex;flex-direction:column;gap:8px">${qr()}<div>用飞书 App 扫码，在手机上选「新建机器人」</div><div class="mu">等待扫码…</div><div><button class="btn sm" onclick="wiz('scanned',true)">（原型）模拟扫码成功</button></div></div>${notice('warn','不要在手机上选「已有机器人」：飞书会按个人智能体模板重新发布它，原来另开的权限和事件订阅会被去掉。要接入已有机器人，请改为「添加已有 Bot」填 App ID / Secret。')}${notice('info','要监听群里全部消息等高级权限，之后还需管理员在开放平台开通。')}`;
+    else h+=`<div class="mu">${w.ch==='fs'?'App ID / App Secret 在飞书开放平台 → 你的应用 →「凭证与基础信息」。':'Bot ID / Secret 在企业微信管理后台 → 智能机器人 → API 模式设置。'}</div>`+(w.ch==='fs'?field('App ID')+field('App Secret','','',true):field('Bot ID')+field('Secret','','',true))
       +`<div class="row"><button class="btn" onclick="wiz('tested',true)">测试连接</button><span class="mu">会建立一次长连接确认能收到消息</span></div>`
       +(w.tested?notice('ok','连接成功：金运助手')+notice('warn',w.ch==='fs'?'同一个飞书应用只能在一处建立长连接，否则消息会被随机分给另一处。请确认这个应用没有被其他程序使用。':'同一个机器人只能有一处长连接，新连接会把旧连接挤掉。请确认它没有被其他程序使用。'):'')
-      +sec('平台侧准备',(w.ch==='fs'?['开放平台创建企业自建应用，添加「机器人」能力','事件与回调：订阅方式选「使用长连接接收事件」','添加事件 im.message.receive_v1','开通权限：接收私聊消息、接收群里 @机器人 的消息、以应用身份发消息','创建版本并发布']:['管理后台创建智能机器人，选择 API 模式','连接方式选「长连接」，复制 Bot ID 和 Secret','把机器人加到目标群，或设置可见范围']).map((p,i)=>`<div class="mu">${i+1}. ${p}</div>`).join(''))
+      +(w.ch==='fs'&&w.mode==='manual'?notice('info','已有应用用填凭据的方式接入，不会改动它在开放平台上的权限和版本。同一个应用只能一处在线：如果它正在别处（如 Team Work、其他电脑）收消息，请先在那边停掉。'):'')
+      +sec(w.mode==='manual'?'确认这个应用已经配好':'平台侧准备',(w.ch==='fs'?['开放平台创建企业自建应用，添加「机器人」能力','事件与回调：订阅方式选「使用长连接接收事件」','添加事件 im.message.receive_v1','开通权限：接收私聊消息、接收群里 @机器人 的消息、以应用身份发消息','创建版本并发布']:['管理后台创建智能机器人，选择 API 模式','连接方式选「长连接」，复制 Bot ID 和 Secret','把机器人加到目标群，或设置可见范围']).map((p,i)=>`<div class="mu">${i+1}. ${p}</div>`).join(''))
       +'<div class="mu">密钥只保存在这台电脑上（daemon 侧），界面不会再显示原文。</div>';
+    if(w.ch==='fs'&&!w.scanned)h+=`<div class="row" style="flex-wrap:wrap"><span class="mu">${w.mode==='scan'?'这个机器人已经在开放平台建好了？':'还没有机器人？'}</span><button class="btn sm" onclick="setMode('${w.mode==='scan'?'manual':'scan'}')">${w.mode==='scan'?'改为添加已有 Bot（填 App ID / Secret）':'改为扫码创建'}</button></div>`;
   }
   if(w.step===3)h=routeEditor(w.tpl==='docs'?'per_chat':'fixed','~/workspace/my-project','Opus 5.5');
   if(w.step===4)h=accessEditor(w.tpl==='docs'?3:0);
-  if(w.step===5)h=field('你的名字（这台电脑多人共用，用来标明 Bot 归属）',w.owner,'例如：夜空')+sec('摘要',`<div>名称：${w.name}</div><div>用途：${TEMPLATES[w.tpl||'blank'][0]}</div><div>渠道：${w.ch==='fs'?'飞书 · 应用机器人':'企业微信 · 智能机器人'}${w.ch==='fs'&&w.mode==='scan'?' · 扫码接入':''}</div><div>路由：一个专用 Agent · ~/workspace/my-project · claude/claude-opus-5-5</div><div>谁能使用：仅我 · 群里需 @</div>`);
+  if(w.step===5)h=field('你的名字（这台电脑多人共用，用来标明 Bot 归属）',w.owner,'例如：夜空')+sec('摘要',`<div>名称：${w.name}</div><div>用途：${TEMPLATES[w.tpl||'blank'][0]}</div><div>渠道：${w.ch==='fs'?'飞书 · 应用机器人':'企业微信 · 智能机器人'}${w.ch==='fs'&&w.mode==='scan'?' · 扫码创建':w.mode==='manual'?' · 已有应用':''}</div><div>路由：一个专用 Agent · ~/workspace/my-project · claude/claude-opus-5-5</div><div>谁能使用：仅我 · 群里需 @</div>`);
   return `<div style="display:flex;flex-direction:column;flex:1;min-width:0">
-   <div class="row" style="padding:20px;border-bottom:1px solid var(--bd)"><span class="title">添加 Bot</span><span class="mu">${w.step+1}/6 ${STEPS[w.step]}</span><button class="btn sm" onclick="S.adding=false;render()">取消</button></div>
+   <div class="row" style="padding:20px;border-bottom:1px solid var(--bd)"><span class="title">${w.mode==='scan'?'创建 Bot':'添加已有 Bot'}</span><span class="mu">${w.step+1}/6 ${STEPS[w.step]}</span><button class="btn sm" onclick="S.adding=false;render()">取消</button></div>
    <div class="steps">${STEPS.map((l,i)=>`<span class="${i<=w.step?'done':''}">${i+1} ${l}</span>`).join('')}</div>
    <div class="col page" style="flex:1">${h}</div>
    <div class="row" style="padding:16px 20px;border-top:1px solid var(--bd)">${w.step?`<button class="btn" onclick="wiz('step',${w.step-1})">上一步</button>`:''}${w.step<5?`<button class="btn pri" ${ok?'':'disabled'} onclick="wiz('step',${w.step+1})">下一步</button>`:`<button class="btn pri" ${ok?'':'disabled'} onclick="createBot()">创建并启用</button>`}</div></div>`;

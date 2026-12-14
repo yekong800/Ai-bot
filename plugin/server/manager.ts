@@ -117,7 +117,7 @@ export class BotManager {
       const existing = channel === "feishu" ? s?.appId : s?.botId;
       if (existing && existing === key)
         throw new Error(
-          `这个${channel === "feishu" ? "飞书应用" : "机器人"}已经被「${bot.name}」使用。同一个应用只能接一处，否则消息会被随机分走。${channel === "feishu" ? `要重新接入它，请打开「${bot.name}」→ 设置 → 凭据 →「扫码重新接入」。` : ""}`,
+          `这个${channel === "feishu" ? "飞书应用" : "机器人"}已经被「${bot.name}」使用。同一个应用只能接一处，否则消息会被随机分走。${channel === "feishu" ? `要更换它的凭据，请打开「${bot.name}」→ 设置 → 凭据 →「手填替换」。` : ""}`,
         );
     }
   }

@@ -9,7 +9,7 @@ import { AccessEditor, RoleEditor, RouteEditor } from "./editors";
 import { DmModule } from "./dm";
 import { Btn, ChannelMark, Field, Notice, PermissionFix, Section, Segmented, StateBadge, Toggle, UiContext, clock, stateTone, timeAgo, useStyles } from "./ui";
 import { VersionChip, VersionPanel } from "./version";
-import { ScanPanel, Wizard } from "./wizard";
+import { Wizard, type AddSource } from "./wizard";
 
 export function BotsScreen({ theme, layout }: PluginScreenProps) {
   return (
@@ -63,15 +63,17 @@ function Main() {
   const bots = useBots();
   const qc = useQueryClient();
   const [selected, setSelected] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<AddSource | null>(null);
 
   if (adding)
     return (
       <Wizard
+        source={adding}
+        onSourceChange={setAdding}
         lastOwner={bots.data?.lastOwner ?? null}
-        onClose={() => setAdding(false)}
+        onClose={() => setAdding(null)}
         onCreated={(id) => {
-          setAdding(false);
+          setAdding(null);
           setSelected(id);
           void qc.invalidateQueries({ queryKey: ["ai-bot"] });
         }}
@@ -93,7 +95,8 @@ function Main() {
           <View style={s.row}>
             <Text style={s.h2}>Bot</Text>
             {list.length ? <Text style={s.muted}>{`${list.length} 个${bad ? ` · ${bad} 个异常` : ""}`}</Text> : null}
-            <Btn label="添加 Bot" kind="primary" icon="Plus" small onPress={() => setAdding(true)} />
+            <Btn label="创建 Bot" kind="primary" icon="Plus" small onPress={() => setAdding("new")} />
+            <Btn label="添加已有 Bot" icon="Link" small onPress={() => setAdding("existing")} />
           </View>
           {bots.error ? <Notice tone="danger">{(bots.error as Error).message}</Notice> : null}
           {bots.isLoading ? <Text style={s.muted}>加载中…</Text> : null}
@@ -101,7 +104,11 @@ function Main() {
             <View style={[s.card, { alignItems: "center", paddingVertical: 40, gap: 10 }]}>
               <Text style={s.h2}>把飞书、企业微信的机器人接到 Paseo Agent</Text>
               <Text style={[s.muted, { textAlign: "center" }]}>机器人做什么由你决定：研发助手、文档答疑、会议日程……{"\n"}在手机上私聊或 @ 它，Agent 的回复自动回到聊天里，不需要公网地址。</Text>
-              <Btn label="添加 Bot" kind="primary" icon="Plus" onPress={() => setAdding(true)} />
+              <View style={s.wrap}>
+                <Btn label="创建 Bot" kind="primary" icon="Plus" onPress={() => setAdding("new")} />
+                <Btn label="添加已有 Bot" icon="Link" onPress={() => setAdding("existing")} />
+              </View>
+              <Text style={[s.muted, { textAlign: "center" }]}>还没有机器人：创建（飞书扫码即建好）。已经在开放平台建好、配好权限的：添加已有，填 App ID / Secret。</Text>
             </View>
           ) : null}
           {list.map((b) => (
@@ -453,8 +460,6 @@ function SettingsTab({ bot, onRemoved }: { bot: BotView; onRemoved: () => void }
   const [owner, setOwner] = useState(bot.owner);
   const [creds, setCreds] = useState<Record<string, string>>({});
   const [replacing, setReplacing] = useState(false);
-  const [rescanning, setRescanning] = useState(false);
-  const [rescanId, setRescanId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState("");
   const [archive, setArchive] = useState(true);
   const replace = useRpc(replaceCredentials);
@@ -470,12 +475,7 @@ function SettingsTab({ bot, onRemoved }: { bot: BotView; onRemoved: () => void }
       <Section
         title="凭据"
         right={
-          !replacing && !rescanning ? (
-            <View style={s.row}>
-              {bot.channel === "feishu" ? <Btn label="扫码重新接入" small onPress={() => { setRescanId(null); setRescanning(true); }} /> : null}
-              <Btn label="手填替换" small onPress={() => setReplacing(true)} />
-            </View>
-          ) : null
+          !replacing ? <Btn label="手填替换" small onPress={() => setReplacing(true)} /> : null
         }
       >
         <Text style={s.body}>
@@ -492,15 +492,6 @@ function SettingsTab({ bot, onRemoved }: { bot: BotView; onRemoved: () => void }
               <Btn label="取消" onPress={() => setReplacing(false)} />
             </View>
             {doReplace.error ? <Notice tone="danger">{(doReplace.error as Error).message}</Notice> : null}
-          </View>
-        ) : null}
-        {rescanning ? (
-          <View style={{ gap: 8 }}>
-            <Text style={s.muted}>扫码时选「选已有机器人」接回原来的应用，或新建一个替换。角色、工作目录、开放范围和对话都保留。</Text>
-            <ScanPanel done={rescanId} onDone={(id) => setRescanId(id)} attachTo={bot.id} />
-            <View style={s.row}>
-              <Btn label={rescanId ? "完成" : "取消"} onPress={() => setRescanning(false)} />
-            </View>
           </View>
         ) : null}
       </Section>
